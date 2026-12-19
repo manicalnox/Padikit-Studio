@@ -17,6 +17,13 @@ data class TraceOptions(
 
 /** True bounded mask operations. Tone/color modes honor source alpha; brightness uses Rec.601 luma. */
 object TraceMask {
+    fun auto(pixels:IntArray,w:Int,h:Int):TraceSource {
+        require(w>0&&h>0&&w.toLong()*h==pixels.size.toLong())
+        var transparent=0
+        for(pixel in pixels)if((pixel ushr 24)<32)transparent++
+        return if(transparent>pixels.size/200)TraceSource.ALPHA else TraceSource.DARK_TONES
+    }
+
     fun build(pixels:IntArray,w:Int,h:Int,o:TraceOptions):BooleanArray {
         require(w>0&&h>0&&w.toLong()*h==pixels.size.toLong()&&pixels.size<=2_000_000)
         val left=floor(o.area.left*w).toInt().coerceIn(0,w)

@@ -44,3 +44,19 @@ fun CutOutline.flattened(tolerance:Double=.015):List<List<DocPoint>> {
         result
     }
 }
+
+fun CutOutline.soften():CutOutline {
+    require(loops.sumOf{it.size}<=12000){"Simplify the trace before smoothing"}
+    val vectors=mutableMapOf<CutNode,Handles>()
+    loops.forEachIndexed{i,ring->ring.forEachIndexed{j,q->
+        val a=ring[(j+ring.size-1)%ring.size];val b=ring[(j+1)%ring.size]
+        val tangent=b-a
+        val size=hypot(tangent.x,tangent.y)
+        if(size>1e-9){
+            val limit=minOf(hypot(q.x-a.x,q.y-a.y),hypot(b.x-q.x,b.y-q.y))*.25
+            val delta=tangent*(limit/size)
+            vectors[CutNode(i,j)]=Handles(delta*(-1.0),delta)
+        }
+    }}
+    return copy(handles=vectors)
+}

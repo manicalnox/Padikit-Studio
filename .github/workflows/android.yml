@@ -31,19 +31,15 @@ jobs:
           name: Padikit-Studio-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-      - name: Prepare offline signing utilities
-        if: contains(github.event.head_commit.message, '[signing-tools]')
-        run: |
-          mkdir -p signing-tools
-          cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" signing-tools/
-          cp "$ANDROID_HOME/build-tools/34.0.0/NOTICE.txt" signing-tools/
-          sha256sum signing-tools/apksigner.jar
+      - name: Assemble release for private signing
+        if: contains(github.event.head_commit.message, '[release]')
+        run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
-        if: contains(github.event.head_commit.message, '[signing-tools]')
+        if: contains(github.event.head_commit.message, '[release]')
         with:
-          name: Android-signer
-          retention-days: 1
-          path: signing-tools/
+          name: Padikit-unsigned
+          path: app/build/outputs/apk/release/*unsigned.apk
+          if-no-files-found: error
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

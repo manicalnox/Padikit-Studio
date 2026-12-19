@@ -171,11 +171,11 @@ internal fun OffsetDialog(layer:Layer,onDismiss:()->Unit,onTrace:(Double,Int,Boo
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 @Composable
-internal fun SheetDialog(layer:Layer,onDismiss:()->Unit,onApply:(CanvasSpec,Double,Double,Int)->Unit){
+internal fun SheetDialog(layer:Layer,onDismiss:()->Unit,defaultGap:Double=3.0,onApply:(CanvasSpec,Double,Double,Int)->Unit){
     val choices=Presets.all.filter{it.name in listOf("A4","A3","A5","US Letter")}
     var paper by remember{mutableStateOf(choices.first{it.name=="A4"})}
     var margin by remember{mutableStateOf("5")}
-    var gap by remember{mutableStateOf("3")}
+    var gap by remember{mutableStateOf(defaultGap.toString())}
     var quantity by remember{mutableStateOf("1")}
     val m=margin.toDoubleOrNull();val g=gap.toDoubleOrNull();val q=quantity.toIntOrNull()
     val capacity=runCatching{SheetLayout.capacity(layer,paper.canvas,requireNotNull(m),requireNotNull(g))}.getOrDefault(0 to 0)

@@ -134,7 +134,8 @@ private fun fit(w:Float,h:Float,r:TraceRaster):ImageFit{
 
 @Composable
 internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()->Unit,initialSplit:Boolean=false,
-                               onApply:(TracePreview,Double,Boolean,Double,TraceStyle,List<DocPoint>)->Unit){
+                               onApply:(TracePreview,Double,Boolean,Double,TraceStyle,List<DocPoint>,Boolean)->Unit){
+    var automatic by remember{mutableStateOf(layer.kind==ShapeKind.IMAGE)}
     var source by remember{mutableStateOf(if(layer.kind==ShapeKind.IMAGE&&!initialSplit)TraceSource.DARK_TONES else TraceSource.ALPHA)}
     var threshold by remember{mutableFloatStateOf(if(source==TraceSource.DARK_TONES)220f else 32f)}
     var tolerance by remember{mutableFloatStateOf(40f)}
@@ -150,6 +151,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
     var resolution by remember{mutableIntStateOf(720)}
     var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 0.0).toString())}
     var simplify by remember{mutableFloatStateOf(0.10f)}
+    var smoothPath by remember{mutableStateOf(false)}
     var style by remember{mutableStateOf(if(initialSplit&&layer.kind==ShapeKind.IMAGE)TraceStyle.SPLIT else TraceStyle.OUTER)}
     var anchors by remember{mutableStateOf(listOf<EdgeAnchor>())}
     var straight by remember{mutableStateOf(false)}
@@ -164,9 +166,13 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
         try{raster=withContext(Dispatchers.IO){renderer.localRaster(layer,resolution)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
         catch(_:OutOfMemoryError){error="Not enough memory for this preview"}
     }
-    LaunchedEffect(raster,options){
+    LaunchedEffect(raster,options,automatic){
         val r=raster ?: return@LaunchedEffect
-        preview=null;anchors=emptyList();paths=emptyList();delay(85)
+        preview=null;anchors=emptyList();paths=emptyList();error="";delay(85)
+        if(automatic){
+            val choice=TraceMask.auto(r.pixels,r.width,r.height)
+            if(choice!=source){source=choice;threshold=if(choice==TraceSource.ALPHA)32f else 238f;return@LaunchedEffect}
+        }
         try{preview=withContext(Dispatchers.Default){TraceStudio.preview(r,options)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
     }
     val ready=preview?.let{it.options==options&&it.raster===raster}==true
@@ -176,8 +182,9 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
             Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Trace studio",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));TextButton(onClick=onDismiss){Text("Close")}}
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    if(layer.kind==ShapeKind.IMAGE)FilterChip(automatic&&style!=TraceStyle.MAGNET,{automatic=true;single=false;seed=null;if(style==TraceStyle.MAGNET)style=TraceStyle.OUTER},{Text("Auto")})
                     listOf(TraceSource.ALPHA to "Alpha",TraceSource.DARK_TONES to "Tone",TraceSource.COLOR to "Color").forEach{(s,n)->
-                        FilterChip(selected=source==s&&style!=TraceStyle.MAGNET,onClick={source=s;if(style==TraceStyle.MAGNET)style=TraceStyle.OUTER;threshold=if(s==TraceSource.DARK_TONES)220f else 32f;single=false;seed=null},label={Text(n)})
+                        FilterChip(selected=!automatic&&source==s&&style!=TraceStyle.MAGNET,onClick={automatic=false;source=s;if(style==TraceStyle.MAGNET)style=TraceStyle.OUTER;threshold=if(s==TraceSource.DARK_TONES)220f else 32f;single=false;seed=null},label={Text(n)})
                     }
                     FilterChip(selected=style==TraceStyle.MAGNET,onClick={style=TraceStyle.MAGNET;selectingArea=false;anchors=emptyList();paths=emptyList()},label={Text("Magnet")})
                 }
@@ -257,18 +264,21 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(360,720,1200).forEach{v->FilterChip(resolution==v,{resolution=v},{Text("$v px")})}}
                         Text("Simplify tolerance ${"%.2f".format(simplify)} mm");Slider(simplify,{simplify=it},valueRange=0f..0.5f)
                         Text("Cut output")
+                        if(p!=null)Text("${p.loops.size} contours · ${"%.3f".format(p.raster.sampleMm)} mm per sample",style=MaterialTheme.typography.labelSmall)
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                             FilterChip(style==TraceStyle.OUTER,{style=TraceStyle.OUTER},{Text("Outer")})
                             FilterChip(style==TraceStyle.ALL,{style=TraceStyle.ALL},{Text("All edges")})
                             if(layer.kind==ShapeKind.IMAGE){FilterChip(style==TraceStyle.DETACH,{style=TraceStyle.DETACH},{Text("Detach")});FilterChip(style==TraceStyle.SPLIT,{style=TraceStyle.SPLIT},{Text("Split stickers")})}
                         }
                         OutlinedTextField(offset,{offset=it},label={Text("Offset mm (0–50)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Text("Sampled mask, not exact vector geometry. Detach preserves original as a hidden layer.",style=MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(smoothPath,{smoothPath=it});Text("Smooth cut curves")}
+                        Text("Detach keeps the original hidden. Use Alpha for transparent art or Tone for a white background.",style=MaterialTheme.typography.bodySmall)
                     }
                     if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 }
                 Button(onClick={
                     val pp=preview ?: return@Button
+                    if(pp.loops.isEmpty()){error="No artwork selected. Adjust the threshold.";return@Button}
                     if(style==TraceStyle.MAGNET){
                         val last=anchors.last();val first=anchors.first()
                         val closing=MagnetTrace.connect(pp.loops,last,first,straight)
@@ -276,8 +286,8 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         val pts=raw.filterIndexed{idx,pt->idx==0||pt!=raw[idx-1]}
                         val area2=pts.indices.sumOf{i->val a=pts[i];val b=pts[(i+1)%pts.size];a.x*b.y-b.x*a.y}
                         if(pts.size<3||abs(area2)<.01){error="Select a non-degenerate closed contour.";return@Button}
-                        onApply(pp,0.0,false,0.0,style,pts)
-                    }else onApply(pp,amount ?: 0.0,style==TraceStyle.ALL,simplify.toDouble(),style,emptyList())
+                        onApply(pp,0.0,false,0.0,style,pts,false)
+                    }else onApply(pp,amount ?: 0.0,style==TraceStyle.ALL,simplify.toDouble(),style,emptyList(),smoothPath)
                 },enabled=ready&&(if(style==TraceStyle.MAGNET)anchors.size>=3 else amount!=null&&amount.isFinite()&&amount in 0.0..50.0),
                     modifier=Modifier.fillMaxWidth()){Text(when(style){TraceStyle.DETACH->"Detach selected artwork";TraceStyle.SPLIT->"Detach individual stickers";TraceStyle.MAGNET->"Close magnetic path";else->"Generate cut path"})}
             }

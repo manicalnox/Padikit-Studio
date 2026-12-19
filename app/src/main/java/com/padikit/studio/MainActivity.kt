@@ -141,6 +141,9 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     var dark by remember{mutableStateOf(initialDark)}
     var selected by remember{mutableStateOf(project.view.selected)}
     var view by remember{mutableStateOf(project.view)}
+    var snapDp by rememberSaveable{mutableFloatStateOf(0f)}
+    var precision by rememberSaveable{mutableStateOf(false)}
+    var zoomJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var navigate by remember{mutableStateOf(false)}
     var draw by remember{mutableStateOf(false)}
     var drawingCutId by remember{mutableStateOf<String?>(null)}
@@ -178,6 +181,20 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         saveFailed=result.isFailure
         if(result.isFailure)message="Autosave failed: ${result.exceptionOrNull()?.message}"
         return result.isSuccess
+    }
+    fun zoomTo(factor:Float,fit:Boolean=false){
+        zoomJob?.cancel()
+        val start=view;val goal=if(fit)1f else (view.zoom*factor).coerceIn(.5f,8f)
+        val ratio=goal/start.zoom
+        val px=if(fit)0f else (start.panX*ratio).coerceIn(-goal,goal)
+        val py=if(fit)0f else (start.panY*ratio).coerceIn(-goal,goal)
+        zoomJob=scope.launch{
+            androidx.compose.animation.core.animate(0f,1f,animationSpec=androidx.compose.animation.core.tween(165)){t,_->
+                view=start.copy(zoom=(start.zoom+(goal-start.zoom)*t).coerceIn(.5f,8f),
+                    panX=start.panX+(px-start.panX)*t,panY=start.panY+(py-start.panY)*t)
+            }
+            save(history.current)
+        }
     }
     fun apply(next:EditorHistory){history=next;save(next.current)}
     fun commit(next:StudioDocument)=apply(history.record(next))
@@ -347,16 +364,24 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             FlowIconButton(R.drawable.cf_rotate,"Transform layer",{dialog="geometry"},enabled=canEdit)
                         }
                         FlowActions{
-                            FlowPill("Properties"){dialog="properties"}
                             FlowPill("Trace",enabled=canTrace){dialog="trace"}
                             FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                             FlowPill("Edit points",enabled=canEdit&&layer.cut!=null){dialog="cutNodes"}
                             FlowPill("Position",enabled=canEdit){dialog="position"}
                             FlowPill("Order",enabled=canEdit){dialog="order"}
                             FlowPill("Offset",enabled=canTrace){tool=FlowTool.OFFSET;panelExpanded=true}
+                            FlowPill("Properties"){dialog="properties"}
                             FlowPill(if(layer.visible)"Hide"else"Show"){commit(doc.setLayer(layer.copy(visible=!layer.visible)))}
                         }
                     }
+                    FlowActions{
+                        FlowPill("Precision",precision,canEdit){precision=!precision}
+                        FlowPill("Multi-select"){dialog="lab"}
+                        FlowPill(if(snapDp==0f)"Snap off" else "Snap ${snapDp.toInt()} dp",snapDp>0f){
+                            snapDp=when(snapDp){0f->4f;4f->8f;8f->12f;else->0f}
+                        }
+                    }
+                    if(precision&&layer!=null&&canEdit)PrecisionFields(layer,doc.canvas.dpi){commit(doc.setLayer(it))}
                     FlowActions{
                         FlowPill("Select",!navigate){navigate=false;draw=false;drawingCutId=null}
                         FlowPill("Pan / zoom",navigate){navigate=true;draw=false;drawingCutId=null}
@@ -385,6 +410,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 FlowTool.OFFSET->{
                     if(layer==null)FlowEmpty("Select artwork on the canvas to trace its outline.")
                     else if(!canTrace)FlowEmpty("Unlock an artwork layer to generate an offset.")
+                    if(canEdit)FlowActions{
+                        FlowPill("Precision offset"){dialog="vectorOffset"}
+                        FlowPill("Sticker presets"){dialog="vectorOffset"}
+                        if(layer?.cut!=null)FlowPill("Edit points"){dialog="cutNodes"}
+                    }
                     val amount=quickOffset.toDoubleOrNull()
                     FlowActions{
                         listOf(0,2,3,5).forEach{n->FlowPill("${n} mm",amount==n.toDouble(),canTrace){quickOffset=n.toString()}}
@@ -412,6 +442,10 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                 }
                 FlowTool.LAYERS->{
+                    FlowActions{
+                        FlowPill("Multi-select"){dialog="lab"}
+                        FlowPill("Align & combine"){dialog="lab"}
+                    }
                     if(doc.layers.isEmpty())FlowEmpty("No layers yet. Import an image, add text or a shape.")
                     doc.layers.asReversed().take(100).forEach{l->
                         Surface(color=if(l.id==selected)c.primaryContainer else c.surfaceVariant,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,if(l.id==selected)c.primary else flowLine)){
@@ -462,6 +496,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                 }
                 FlowTool.SHAPES->{
+                    FlowActions{FlowPill("Combine shapes"){dialog="lab"}}
                     FlowActions{
                         listOf(ShapeKind.RECTANGLE to "Rectangle",ShapeKind.ELLIPSE to "Circle",ShapeKind.TRIANGLE to "Triangle",ShapeKind.STAR to "Star").forEach{(kind,name)->
                             FlowPill(name){addLayer(shape(kind))}
@@ -506,8 +541,8 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     FlowIconButton(R.drawable.cf_ruler,"Canvas dimensions",{dialog="size"},tint=c.onSurfaceVariant)
                 }
                 Artboard(doc,selected,renderer,draw,penOnly,smoothing,straight&&drawingCutId==null,snap45,guides,view,navigate,
-                    modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),
-                    onView={view=it.copy(selected=selected);save(history.current)},
+                    modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),snapDp=snapDp,
+                    onView={zoomJob?.cancel();view=it.copy(selected=selected);save(history.current)},
                     onSelect={if(selected!=it){selected=it;save(history.current)}},onCommit={commit(it)}){stroke->
                     val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
                     if(target==null){addLayer(stroke);draw=true;tool=FlowTool.DRAW}
@@ -528,10 +563,10 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                     Surface(color=c.surface,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,flowLine),shadowElevation=2.dp){
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            FlowIconButton(R.drawable.cf_minus,"Zoom out",{view=view.copy(zoom=(view.zoom/1.2f).coerceAtLeast(.5f));save(doc)})
+                            FlowIconButton(R.drawable.cf_minus,"Zoom out",{zoomTo(1/1.25f)})
                             Text("${(view.zoom*100).roundToInt()}%",style=MaterialTheme.typography.labelMedium)
-                            FlowIconButton(R.drawable.cf_plus,"Zoom in",{view=view.copy(zoom=(view.zoom*1.2f).coerceAtMost(8f));save(doc)})
-                            FlowIconButton(R.drawable.cf_fit,"Fit artboard",{view=view.copy(zoom=1f,panX=0f,panY=0f);save(doc)})
+                            FlowIconButton(R.drawable.cf_plus,"Zoom in",{zoomTo(1.25f)})
+                            FlowIconButton(R.drawable.cf_fit,"Fit artboard",{zoomTo(1f,true)})
                         }
                     }
                 }
@@ -658,9 +693,9 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                 }
             },confirmButton={TextButton(onClick=close){Text("Done")}})}
-            "trace","detach"->layer?.let{l->TraceStudioDialog(l,renderer,close,initialSplit=dialog=="detach"){preview,offset,holes,simplify,style,magnet->
+            "trace","detach"->layer?.let{l->TraceStudioDialog(l,renderer,close,initialSplit=dialog=="detach"){preview,offset,holes,simplify,style,magnet,soften->
                 close();if(style==TraceStyle.SPLIT){
-                    task("Separating stickers",{TraceStudio.split(assets,l,preview,offset,simplify)}){pieces->
+                    task("Separating stickers",{TraceStudio.split(assets,l,preview,offset,simplify).map{if(soften)it.copy(cut=it.cut?.soften())else it}}){pieces->
                         val current=history.current.layers.find{it.id==l.id} ?: return@task
                         val stack=history.current.layers.flatMap{if(it.id==current.id)listOf(it.copy(visible=false))+pieces else listOf(it)}
                         selected=pieces.first().id;commit(history.current.copy(layers=stack));message="Detached ${pieces.size} stickers · original retained"
@@ -668,7 +703,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 }else task("Creating trace result",{
                     val cut=if(style==TraceStyle.MAGNET)CutOutline(0.0,0.0,listOf(magnet))
                         else TraceStudio.outline(preview,offset,holes||style==TraceStyle.DETACH,simplify)
-                    cut to if(style==TraceStyle.DETACH)TraceStudio.detach(assets,l,preview) else null
+                    (if(soften)cut.soften()else cut) to if(style==TraceStyle.DETACH)TraceStudio.detach(assets,l,preview) else null
                 }){(cut,detached)->
                     val current=history.current.layers.find{it.id==l.id} ?: return@task
                     if(detached==null){commit(history.current.setLayer(current.copy(cut=cut)));message="Trace complete · ${cut.loops.size} closed contours"}
@@ -680,6 +715,29 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 }
             }}
 
+            "lab"->LayerLab(doc,selected,renderer,close,::commit,{ids,operation->
+                close()
+                task("Combining shapes",{VectorGeometry.combine(doc,ids,operation){UUID.randomUUID().toString()}}){result->
+                    selected=result.layers.firstOrNull{r->doc.layers.none{it.id==r.id}}?.id
+                    commit(result);tool=FlowTool.SELECT;panelExpanded=true;draw=false;navigate=false
+                    message="Created $operation · original layers hidden"
+                }
+            }){id->selected=id;tool=FlowTool.SELECT;panelExpanded=true;draw=false;navigate=false;save(doc);close()}
+            "vectorOffset"->layer?.let{l->VectorOffsetDialog(l,close){st,useCut->
+                close()
+                task("Computing offset",{
+                    val basis=when{
+                        useCut->requireNotNull(l.cut).flattened()
+                        l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE)->renderer.trace(l,0.0,32,true).loops
+                        else->VectorGeometry.source(l)
+                    }
+                    VectorGeometry.offset(basis,st.distance,st.corner,st.miter,st.holes)
+                }){cut->
+                    context.getSharedPreferences("sticker-styles-config",0).edit().putFloat("gap",st.gap.toFloat()).apply()
+                    commit(doc.setLayer(l.copy(cut=cut,borderArgb=st.border)));guides=true
+                    message="Applied ${st.distance} mm · ${st.corner} · ${cut.loops.size} contours"
+                }
+            }}
             "cutNodes"->layer?.let{l->if(!l.locked&&l.cut!=null)CutNodeEditor(l,renderer,close){cut->
                 commit(history.current.setLayer(l.copy(cut=cut)));close();message="Cut points updated"
             }}
@@ -719,7 +777,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold,holes->
                 close();runOffset(l,offset,threshold,holes)
             }}
-            "sheet"->layer?.let{l->SheetDialog(l,close){sheet,margin,gap,qty->
+            "sheet"->layer?.let{l->SheetDialog(l,close,context.getSharedPreferences("sticker-styles-config",0).getFloat("gap",3f).toDouble()){sheet,margin,gap,qty->
                 runCatching{SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}}
                     .onSuccess{selected=null;commit(it);close()}.onFailure{message=it.message ?: "Layout failed";close()}
             }}
