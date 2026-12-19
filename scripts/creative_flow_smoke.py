@@ -1,5 +1,5 @@
 """Run on a disposable Android emulator with a built debug APK, never on user data."""
-import json, re, subprocess, time
+import base64, hashlib, json, re, subprocess, time
 from pathlib import Path
 from xml.etree import ElementTree as ET
 PKG="com.padikit.studio"
@@ -46,6 +46,45 @@ def seed():
         project("fixture-social","Social Media Promo","CREATIVE",1080,1080,"PX",[layer("base","Background","RECTANGLE",0,0,91.44,91.44,0xFFDFC7F7),layer("accent","Accent","ELLIPSE",10,10,71,71,0xFF785AD1),layer("headline","Headline","TEXT",14,24,63,40,0xFFFFFFFF,"CREATE\nMAKE\nPRINT")],1)]
     for p in fixtures:
         adb("shell","-T",f"run-as {PKG} sh -c 'cat > files/projects/{p['id']}.json'",data=json.dumps(p).encode())
+def saved():
+    return json.loads(shell("run-as",PKG,"cat","files/projects/fixture-stickers.json"))["document"]
+def edit_point():
+    # Target a real anchor using the viewport and layer bounds, independent of pixel density.
+    layer=saved()["layers"][0]
+    pts=sum(layer["cut"]["loops"],[])+[[0,0],[layer["width"],layer["height"]]]
+    xs,ys=zip(*pts)
+    x,y,x2,y2=find("Cut contour")
+    scale=.86*min((x2-x)/(max(xs)-min(xs)),(y2-y)/(max(ys)-min(ys)))
+    px,py=pts[0]
+    shell("input","tap",str(round((x+x2)/2+(px-(min(xs)+max(xs))/2)*scale)),
+          str(round((y+y2)/2+(py-(min(ys)+max(ys))/2)*scale)))
+    tap("Smooth");find("1 curved",False);capture("03aa-smooth")
+    tap("Apply cut points");find("Cut points updated")
+    doc=saved()
+    assert doc["schema"]==4 and len(doc["layers"][0]["cut"]["handles"])==1
+    tap("Undo")
+    assert saved()["schema"]==3
+def existing_detach():
+    # A disposable transparent PNG with two disconnected filled rectangles.
+    shell("am","force-stop",PKG)
+    data=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAYAAADS1n9/AAAAyUlEQVR42u3csQ3CQBAAwTdyNzRCS1RAS27E9ZgGLCRE8DI7E37wumB14Y0BAEDOcvb4fOzH7MG+8druy++/NN1mD8Bc6+wBruZq23GMzxvSBogTQJwA4gQQJ4A4AcQJIE4AcQKIE0CcAOIEECeAOAHECSBOAHECiBNAnADiBBAngDgBxAkgTgBxAogTQJwA4gQQJ4A4AcQJIE4AcQKIE0CcAOIEECeAOAHECSBOAHECiBNAnADiTm8Fu77dYQPECQAAAAAA4O+9AbqXCdGR1FqCAAAAAElFTkSuQmCC")
+    key=hashlib.sha256(data).hexdigest()
+    shell("run-as",PKG,"mkdir","-p","files/assets")
+    adb("shell","-T",f"run-as {PKG} sh -c 'cat > files/assets/{key}'",data=data)
+    src=layer("pack","Pair","IMAGE",20,40,166,83,0xFFFFFFFF)
+    src.update(asset=key,rotation=12)
+    p=project("fixture-stickers","Split sample","STUDIO",210,297,"MM",[src],int(time.time()*1000),"pack")
+    adb("shell","-T",f"run-as {PKG} sh -c 'cat > files/projects/fixture-stickers.json'",data=json.dumps(p).encode())
+    launch();tap("Split sample",False);tap("Detach")
+    find("Yellow = cut mask");capture("08-auto")
+    tap("Detach individual stickers");find("Detached 2 stickers",False,tries=12)
+    layers=saved()["layers"]
+    assert len(layers)==3 and not layers[0]["visible"] and layers[0]["asset"]==key
+    assert all(l["visible"] and l["cut"]["loops"] and l["rotation"]==12 and l["width"]<83 for l in layers[1:])
+    capture("09-pair");tap("Undo")
+    restored=saved()["layers"]
+    assert len(restored)==1 and restored[0]["asset"]==key and restored[0]["visible"]
+    print("Two cropped, rotated stickers and Undo verified")
 def main():
     try:
         launch();seed();launch()
@@ -57,7 +96,7 @@ def main():
         find("Offset 2.0 mm",False,tries=12);capture("03-offset")
         tap("Select");find("Selection")
         tap("Edit points");find("Apply cut points");capture("03a-cut-nodes")
-        tap("Cancel");tap("Multi-select");find("Search layers");capture("03b-layer-lab")
+        edit_point();tap("Multi-select");find("Search layers");capture("03b-layer-lab")
         tap("Done");tap("Precision");capture("03c-precision")
         tap("Precision");tap("Pan");tap("Zoom in");tap("Zoom in");capture("03d-pan-zoom")
         tap("Fit artboard");tap("Pan on")
@@ -71,6 +110,7 @@ def main():
         find("Artboard 01");capture("06a-wide")
         shell("settings","put","system","user_rotation","0");time.sleep(2)
         tap("Back to projects");find("My projects");capture("07-dashboard-night")
+        existing_detach()
         print("Creative Flow UI smoke: dashboard, resume, panel, actual offset, modes, collapse, night theme passed")
     finally:
         (OUT/"logcat.txt").write_bytes(adb("logcat","-d","-t","2000"))

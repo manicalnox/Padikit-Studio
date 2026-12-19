@@ -88,7 +88,7 @@ internal fun VectorOffsetDialog(l:Layer,close:()->Unit,apply:(StickerStyle,Boole
     val style=runCatching{StickerStyle(distance.toDouble(),corner,miter.toDouble(),holes,border,gap.toDouble()).also{
         require(it.distance in -50.0..50.0&&it.miter in 1.0..20.0&&it.gap in 0.0..500.0)
     }}.getOrNull()
-    AlertDialog(onDismissRequest=close,title={Text("Precision offset")},text={
+    AlertDialog(onDismissRequest=close,title={Text("Precision offset & presets")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
             FlowActions{
                 listOf(0,2,3).forEach{v->FlowPill("$v mm"){distance=v.toString();name="";corner=Corner.Round;miter="3";holes=false;border=0xFFFFFFFF;gap="3"}}
@@ -125,6 +125,7 @@ internal fun LayerLab(doc:StudioDocument,initial:String?,renderer:StudioRenderer
     var chosen by remember{mutableStateOf(setOfNotNull(initial))}
     var filter by remember{mutableStateOf("")}
     var error by remember{mutableStateOf("")}
+    val rowPx=with(androidx.compose.ui.platform.LocalDensity.current){60.dp.toPx()}
     val selected=doc.layers.filter{it.id in chosen}
     val visible=doc.layers.asReversed().filter{it.name.contains(filter,true)}
     fun change(block:(Layer)->Layer)=commit(doc.copy(layers=doc.layers.map{if(it.id in chosen)block(it)else it}))
@@ -176,10 +177,10 @@ internal fun LayerLab(doc:StudioDocument,initial:String?,renderer:StudioRenderer
                             if(!item.locked&&filter.isEmpty())Box(Modifier.size(44.dp).pointerInput(doc,item.id){
                                 detectDragGestures(onDragStart={drag=0f},onDragCancel={drag=0f},onDragEnd={
                                     val stack=doc.layers.toMutableList()
-                                    val from=stack.indexOf(item);val to=(from-(drag/60.dp.toPx()).roundToInt()).coerceIn(0,stack.lastIndex)
+                                    val from=stack.indexOf(item);val to=(from-(drag/rowPx).roundToInt()).coerceIn(0,stack.lastIndex)
                                     stack.add(to,stack.removeAt(from));drag=0f;commit(doc.copy(layers=stack))
                                 }){change,delta->change.consume();drag+=delta.y}
-                            },contentAlignment=Alignment.Center){Text(if(abs(drag)<1f)"☰" else (drag/60).roundToInt().toString())}
+                            },contentAlignment=Alignment.Center){Text(if(abs(drag)<1f)"☰" else (drag/rowPx).roundToInt().toString())}
                         }
                     }
                 }

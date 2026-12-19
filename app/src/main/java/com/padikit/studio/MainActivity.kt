@@ -329,7 +329,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
         }
     }
-    LaunchedEffect(layer?.id){quickOffset=(layer?.cut?.offsetMm ?: 2.0).let{if(it==it.toInt().toDouble())it.toInt().toString()else it.toString()}}
+    LaunchedEffect(layer?.id){quickOffset=(layer?.cut?.offsetMm ?: 2.0).coerceIn(0.0,50.0).let{if(it==it.toInt().toDouble())it.toInt().toString()else it.toString()}}
     BackHandler(enabled=busy.isEmpty()){
         when{dialog.isNotEmpty()->dialog=""
             allTools->allTools=false
@@ -352,7 +352,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             FlowPill("Add text"){dialog="addText"}
                             FlowPill("Shapes"){dialog="shapes"}
                         }
-                    }else{
+                    }else if(!precision||!canEdit){
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){
                                 Text(layer.name,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -410,11 +410,6 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 FlowTool.OFFSET->{
                     if(layer==null)FlowEmpty("Select artwork on the canvas to trace its outline.")
                     else if(!canTrace)FlowEmpty("Unlock an artwork layer to generate an offset.")
-                    if(canEdit)FlowActions{
-                        FlowPill("Precision offset"){dialog="vectorOffset"}
-                        FlowPill("Sticker presets"){dialog="vectorOffset"}
-                        if(layer?.cut!=null)FlowPill("Edit points"){dialog="cutNodes"}
-                    }
                     val amount=quickOffset.toDoubleOrNull()
                     FlowActions{
                         listOf(0,2,3,5).forEach{n->FlowPill("${n} mm",amount==n.toDouble(),canTrace){quickOffset=n.toString()}}
@@ -425,17 +420,18 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                                 decorationBox={inner->Row(Modifier.padding(7.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.weight(1f)){if(quickOffset.isEmpty())Text("mm",fontSize=12.sp,color=c.onSurfaceVariant);inner()};Text("mm",fontSize=10.sp,color=c.onSurfaceVariant)}})
                         }
                     }
-                    Row(verticalAlignment=Alignment.CenterVertically){
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Button(onClick={layer?.let{runOffset(it,amount ?: 2.0,quickThreshold.roundToInt(),quickHoles)}},enabled=canTrace&&amount!=null&&amount.isFinite()&&amount in 0.0..50.0){Text("Generate")}
                         Text("Cut inner holes",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                         Switch(quickHoles,{quickHoles=it},enabled=canTrace)
                     }
                     FlowActions{
-                        Button(onClick={layer?.let{runOffset(it,amount ?: 2.0,quickThreshold.roundToInt(),quickHoles)}},enabled=canTrace&&amount!=null&&amount.isFinite()&&amount in 0.0..50.0){Text("Generate")}
+                        FlowPill("Precision offset",enabled=canEdit){dialog="vectorOffset"}
                         FlowPill("Trace studio",enabled=canTrace){dialog="trace"}
                         FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                         FlowPill("Advanced",enabled=canTrace){dialog="offset"}
                     }
-                    if(layer?.cut!=null)FlowActions{
+                    if(layer?.cut!=null&&layer.kind!=ShapeKind.CUT_PATH)FlowActions{
                         FlowPill("Edit points",enabled=canEdit){dialog="cutNodes"}
                         FlowPill("Border color",enabled=canEdit){dialog="border"}
                         FlowPill("Remove cut",enabled=canEdit){commit(doc.setLayer(layer.copy(cut=null)))}

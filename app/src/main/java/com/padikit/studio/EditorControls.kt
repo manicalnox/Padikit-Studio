@@ -154,7 +154,7 @@ internal fun TextEditor(initial:String,onDismiss:()->Unit,onApply:(String)->Unit
 }
 @Composable
 internal fun OffsetDialog(layer:Layer,onDismiss:()->Unit,onTrace:(Double,Int,Boolean)->Unit){
-    var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 2.0).toString())}
+    var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 2.0).coerceIn(0.0,50.0).toString())}
     var threshold by remember{mutableStateOf(32f)}
     var holes by remember{mutableStateOf(false)}
     val value=offset.toDoubleOrNull()

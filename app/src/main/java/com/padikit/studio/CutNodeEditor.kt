@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
     val currentZoom by rememberUpdatedState(zoom)
     val currentPan by rememberUpdatedState(pan)
     val currentMode by rememberUpdatedState(panMode)
+    val compact=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<530
     val accent=MaterialTheme.colorScheme.primary
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(8.dp),shape=MaterialTheme.shapes.extraLarge){
@@ -64,8 +67,8 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                     Text("Edit cut points",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     TextButton(onClick=onDismiss){Text("Cancel")}
                 }
-                Text("Select a point and tap Smooth. Drag the green handles to shape the curve.",style=MaterialTheme.typography.bodySmall)
-                Canvas(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(flowCanvasColor).pointerInput(layer.id,original){
+                if(!compact)Text("Select a point and tap Smooth. Drag the green handles to shape the curve.",style=MaterialTheme.typography.bodySmall)
+                Canvas(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="Cut contour"}.clipToBounds().background(flowCanvasColor).pointerInput(layer.id,original){
                     awaitEachGesture{
                         val down=awaitFirstDown(requireUnconsumed=false)
                         val before=current
@@ -157,14 +160,14 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                     FlowPill("Add after",enabled=node!=null){if(node!=null){val before=draft;draft=draft.insertAfter(node);selected=node.copy(index=node.index+1);record(before)}}
                     Spacer(Modifier.width(5.dp))
                     FlowPill("Delete point",enabled=node!=null&&draft.loops[node.loop].size>3){if(node!=null){val before=draft;draft=draft.deleteNode(node);selected=null;record(before)}}
-                }
-                if(node!=null&&node in draft.handles){
-                    val h=draft.handles.getValue(node)
-                    TextButton(onClick={val before=draft;draft=if(h.smooth)draft.copy(handles=draft.handles+(node to h.copy(smooth=false)))else draft.smoothAt(node);record(before)}){
-                        Text(if(h.smooth)"Unlink handles" else "Link handles")
+                    if(node!=null&&node in draft.handles){
+                        val h=draft.handles.getValue(node)
+                        TextButton(onClick={val before=draft;draft=if(h.smooth)draft.copy(handles=draft.handles+(node to h.copy(smooth=false)))else draft.smoothAt(node);record(before)}){
+                            Text(if(h.smooth)"Unlink handles" else "Link handles")
+                        }
                     }
                 }
-                Text("${draft.loops.size} contours · ${draft.loops.sumOf{it.size}} points · ${draft.handles.size} curved",style=MaterialTheme.typography.labelMedium)
+                if(!compact)Text("${draft.loops.size} contours · ${draft.loops.sumOf{it.size}} points · ${draft.handles.size} curved",style=MaterialTheme.typography.labelMedium)
                 if(!draft.validNodeLoops())Text("Contour must contain distinct points and have non-zero area.",color=MaterialTheme.colorScheme.error)
                 if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
                 Button(onClick={onApply(draft)},enabled=draft.validNodeLoops(),modifier=Modifier.fillMaxWidth()){Text("Apply cut points")}

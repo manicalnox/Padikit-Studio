@@ -137,7 +137,8 @@ internal fun FlowInspector(title:String,expanded:Boolean,onExpand:(Boolean)->Uni
                 FlowIconButton(if(expanded)R.drawable.cf_close else R.drawable.cf_up,if(expanded)"Collapse panel" else "Expand panel",{onExpand(!expanded)})
             }
             AnimatedVisibility(expanded,enter=expandVertically(),exit=shrinkVertically()){
-                Column(Modifier.fillMaxWidth().heightIn(max=maxContentHeight).verticalScroll(rememberScrollState()).padding(bottom=10.dp),
+                val scroll=key(title){rememberScrollState()}
+                Column(Modifier.fillMaxWidth().heightIn(max=maxContentHeight).verticalScroll(scroll).padding(bottom=10.dp),
                     verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             }
         }

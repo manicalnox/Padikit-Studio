@@ -149,7 +149,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
     var smooth by remember{mutableFloatStateOf(0f)}
     var edge by remember{mutableFloatStateOf(0f)}
     var resolution by remember{mutableIntStateOf(720)}
-    var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 0.0).toString())}
+    var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 0.0).coerceIn(0.0,50.0).toString())}
     var simplify by remember{mutableFloatStateOf(0.10f)}
     var smoothPath by remember{mutableStateOf(false)}
     var style by remember{mutableStateOf(if(initialSplit&&layer.kind==ShapeKind.IMAGE)TraceStyle.SPLIT else TraceStyle.OUTER)}
@@ -175,6 +175,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
         }
         try{preview=withContext(Dispatchers.Default){TraceStudio.preview(r,options)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
     }
+    val previewHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp*.26f).coerceIn(65f,225f).dp
     val ready=preview?.let{it.options==options&&it.raster===raster}==true
     val amount=offset.toDoubleOrNull()
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
@@ -194,7 +195,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                     val currentSelect by rememberUpdatedState(selectingArea);val currentStyle by rememberUpdatedState(style)
                     val currentSource by rememberUpdatedState(source);val currentSingle by rememberUpdatedState(single)
                     val currentPreview by rememberUpdatedState(p);val currentStraight by rememberUpdatedState(straight)
-                    Canvas(Modifier.fillMaxWidth().height(225.dp).background(Color(0xFFEAE6EF)).pointerInput(r){
+                    Canvas(Modifier.fillMaxWidth().height(previewHeight).background(Color(0xFFEAE6EF)).pointerInput(r){
                         awaitEachGesture{
                             val down=awaitFirstDown(requireUnconsumed=false)
                             val v=fit(size.width.toFloat(),size.height.toFloat(),r);val start=v.norm(down.position);down.consume()
@@ -237,7 +238,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         for(path in paths)for(i in 1 until path.size)drawLine(Color(0xFFDE294E),v.point(path[i-1],r),v.point(path[i],r),2.dp.toPx())
                         for(anchor in anchors)drawCircle(Color(0xFFDE294E),3.dp.toPx(),v.point(anchor.point,r))
                     }
-                } else Box(Modifier.fillMaxWidth().height(225.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                } else Box(Modifier.fillMaxWidth().height(previewHeight),contentAlignment=Alignment.Center){CircularProgressIndicator()}
                 Row(verticalAlignment=Alignment.CenterVertically){
                     OutlinedButton(onClick={selectingArea=!selectingArea},enabled=style!=TraceStyle.MAGNET){Text(if(selectingArea)"Drag area" else "Select area")}
                     TextButton(onClick={area=TraceArea();selectingArea=false}){Text("Full image")}
