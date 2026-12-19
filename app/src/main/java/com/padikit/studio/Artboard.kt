@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Size
@@ -143,12 +144,12 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
                         }
                         if(next!=target){working=working.setLayer(next);preview=working;changed=true}
                     }else if(navigate||hit==null){
-                        if(pan.getDistance()>0.01f||abs(zoom-1f)>0.001f){
+                        if(pan.getDistance()>0.001f||abs(zoom-1f)>0.0001f){
                             val nextZoom=(vState.zoom*zoom).coerceIn(.5f,8f)
                             val ratio=nextZoom/vState.zoom
                             val center=event.calculateCentroid(useCurrent=false).let{if(it.isSpecified)it else Offset(sw/2,sh/2)}
-                            val px=(vState.panX*ratio+(center.x/sw-.5f)*(1-ratio)+pan.x/sw).coerceIn(-20f,20f)
-                            val py=(vState.panY*ratio+(center.y/sh-.5f)*(1-ratio)+pan.y/sh).coerceIn(-20f,20f)
+                            val px=(vState.panX*ratio+(center.x/sw-.5f)*(1-ratio)+pan.x/sw).coerceIn(-nextZoom,nextZoom)
+                            val py=(vState.panY*ratio+(center.y/sh-.5f)*(1-ratio)+pan.y/sh).coerceIn(-nextZoom,nextZoom)
                             vState=vState.copy(zoom=nextZoom,panX=px,panY=py)
                             draftView=vState;viewChanged=true
                         }
@@ -160,7 +161,7 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
             }finally{preview=null;draftView=null}
         }
     }
-    Canvas(modifier.fillMaxWidth().background(flowCanvasColor).then(input)){
+    Canvas(modifier.fillMaxWidth().clipToBounds().background(flowCanvasColor).then(input)){
         val d=preview ?: doc
         val v=Viewport.fit(size.width,size.height,d.canvas,draftView ?: view)
         // The approved Flow canvas is a plain lavender/ink stage with a floating paper sheet.

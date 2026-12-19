@@ -1,3 +1,6 @@
+# V2.3 priority editing
+- Core Precision functions operate on existing schema-3 polygon loops and physical production bounds. MaskComponents returns bounded cropped connected components; TraceStudio maps them to source pixels and transformed placement, keeps source. CutNodeEditor edits local polygon coordinates; no Bézier claim or schema migration.
+
 # V2.2 Creative Flow presentation
 - Native CreativeFlowUi primitives and original Design Lab vector icons; core FlowTool defines approved workspace tool sets, independent of rendering. Responsive editor uses same native artboard and document operations in portrait and wide layouts. Existing schema remains unchanged.
 

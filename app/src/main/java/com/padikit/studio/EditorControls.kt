@@ -204,10 +204,14 @@ internal fun SheetDialog(layer:Layer,onDismiss:()->Unit,onApply:(CanvasSpec,Doub
 internal fun FontDialog(imported:List<Pair<String,String>>,onDismiss:()->Unit,onSelect:(String,String?)->Unit){
     val families=listOf("sans-serif" to "Sans", "serif" to "Serif", "monospace" to "Monospace",
         "sans-serif-condensed" to "Condensed", "sans-serif-light" to "Light", "sans-serif-medium" to "Medium",
-        "sans-serif-black" to "Heavy", "cursive" to "Script (device font)")
+        "sans-serif-black" to "Heavy", "cursive" to "Script (device font)",
+        "sans-serif-thin" to "Thin", "sans-serif-condensed-light" to "Condensed light",
+        "sans-serif-condensed-medium" to "Condensed medium", "sans-serif-smallcaps" to "Small caps",
+        "serif-monospace" to "Serif monospace", "casual" to "Casual", "sans-serif: bold" to "Sans bold",
+        "sans-serif: italic" to "Sans italic", "serif: bold" to "Serif bold", "serif: italic" to "Serif italic")
     AlertDialog(onDismissRequest=onDismiss,title={Text("Font library")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            Text("System fonts",style=MaterialTheme.typography.titleSmall)
+            Text("Device fonts (availability varies)",style=MaterialTheme.typography.titleSmall)
             families.forEach{(id,name)->TextButton(onClick={onSelect(id,null)}){Text(name)}}
             if(imported.isNotEmpty()){
                 Text("Imported fonts",style=MaterialTheme.typography.titleSmall)

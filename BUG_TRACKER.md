@@ -1,3 +1,6 @@
+# 2.3.0-beta1 validation
+- Verify split on transparent sticker packs and opaque tone/color masks, rotated/flipped source, point editing, zoom clipping, layer order, device fonts and undo on actual phone. Existing signing and hardware blockers remain. Node curves/boolean geometry not yet implemented.
+
 # 2.2 visual acceptance
 - B visual mismatch addressed in native source; build passed but native screenshots/visual verification pending user or manual emulator review. CI emulator setup blocked by missing executable PATH then unrecognized AVD; explicit AVD path fix not yet validated.
 - Debug signing and physical Cameo/S Pen validation remain open. Existing data schema unchanged.

@@ -128,7 +128,10 @@ internal class AssetStore(private val context:Context) {
 
     }
     fun typeface(hash:String?,system:String="sans-serif"):Typeface{
-        if(hash==null)return Typeface.create(system,Typeface.NORMAL)
+        if(hash==null){
+            val family=system.substringBefore(":");val style=when(system.substringAfter(":", "").trim()){"bold"->Typeface.BOLD;"italic"->Typeface.ITALIC;else->Typeface.NORMAL}
+            return Typeface.create(family,style)
+        }
         fonts.get(hash)?.let{return it}
         val face=Typeface.createFromFile(file(hash))
         fonts.put(hash,face)

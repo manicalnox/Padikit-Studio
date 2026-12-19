@@ -1,3 +1,6 @@
+# V2.3–V2.5 approved expansion
+- Priority beta per UPDATE.md. Complete precision, creative image tools and production intelligence in staged milestones; preserve Creative Flow B and offline behavior.
+
 # V2.2 visual fidelity gate
 - Recreate approved B Creative Flow native dashboard and editor using original prototype source. Validate via CI build and emulator screenshots plus user device review. No additional production feature parity claimed.
 

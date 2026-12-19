@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -348,6 +349,10 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowActions{
                             FlowPill("Properties"){dialog="properties"}
                             FlowPill("Trace",enabled=canTrace){dialog="trace"}
+                            FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
+                            FlowPill("Edit points",enabled=canEdit&&layer.cut!=null){dialog="cutNodes"}
+                            FlowPill("Position",enabled=canEdit){dialog="position"}
+                            FlowPill("Order",enabled=canEdit){dialog="order"}
                             FlowPill("Offset",enabled=canTrace){tool=FlowTool.OFFSET;panelExpanded=true}
                             FlowPill(if(layer.visible)"Hide"else"Show"){commit(doc.setLayer(layer.copy(visible=!layer.visible)))}
                         }
@@ -397,9 +402,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     FlowActions{
                         Button(onClick={layer?.let{runOffset(it,amount ?: 2.0,quickThreshold.roundToInt(),quickHoles)}},enabled=canTrace&&amount!=null&&amount.isFinite()&&amount in 0.0..50.0){Text("Generate")}
                         FlowPill("Trace studio",enabled=canTrace){dialog="trace"}
+                        FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                         FlowPill("Advanced",enabled=canTrace){dialog="offset"}
                     }
                     if(layer?.cut!=null)FlowActions{
+                        FlowPill("Edit points",enabled=canEdit){dialog="cutNodes"}
                         FlowPill("Border color",enabled=canEdit){dialog="border"}
                         FlowPill("Remove cut",enabled=canEdit){commit(doc.setLayer(layer.copy(cut=null)))}
                     }
@@ -491,14 +498,15 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             }
         }
         val canvasContent:@Composable (Modifier)->Unit={mod->
-            Column(mod.background(flowCanvasColor)){
+            Column(mod.clipToBounds().background(flowCanvasColor)){
                 Row(Modifier.fillMaxWidth().padding(start=13.dp,end=6.dp,top=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Text(if(mode==Workspace.PRODUCTION)"Print sheet"else"Artboard 01",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
-                    FlowIconButton(R.drawable.cf_hand,"Pan / zoom",{navigate=!navigate;draw=false;drawingCutId=null;tool=FlowTool.SELECT},tint=if(navigate)c.primary else c.onSurfaceVariant)
+                    FlowPill(if(navigate)"Pan on" else "Pan",navigate){navigate=!navigate;draw=false;drawingCutId=null}
+                    if(layer!=null)FlowIconButton(R.drawable.cf_trash,"Delete selected layer",{val id=selected;selected=null;if(id!=null)commit(history.current.delete(id))},enabled=canEdit,tint=c.error)
                     FlowIconButton(R.drawable.cf_ruler,"Canvas dimensions",{dialog="size"},tint=c.onSurfaceVariant)
                 }
                 Artboard(doc,selected,renderer,draw,penOnly,smoothing,straight&&drawingCutId==null,snap45,guides,view,navigate,
-                    modifier=Modifier.weight(1f).fillMaxWidth(),
+                    modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                     onView={view=it.copy(selected=selected);save(history.current)},
                     onSelect={if(selected!=it){selected=it;save(history.current)}},onCommit={commit(it)}){stroke->
                     val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
@@ -633,6 +641,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         {fontPicker.launch(arrayOf("*/*"))},
                         {val copy=l.copy(id=UUID.randomUUID().toString(),name="${l.name} copy",x=l.x+2,y=l.y+2,locked=false);addLayer(copy);close()})
                     if(!l.locked){
+                        FlowActions{FlowPill("Order"){dialog="order"};FlowPill("Position"){dialog="position"};FlowPill("Edit points",enabled=l.cut!=null){dialog="cutNodes"}}
                         Row(Modifier.horizontalScroll(rememberScrollState())){
                             TextButton(onClick={commit(doc.setLayer(l.copy(flipX=!l.flipX)))}){Text("Flip H")}
                             TextButton(onClick={commit(doc.setLayer(l.copy(flipY=!l.flipY)))}){Text("Flip V")}
@@ -649,8 +658,14 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                 }
             },confirmButton={TextButton(onClick=close){Text("Done")}})}
-            "trace"->layer?.let{l->TraceStudioDialog(l,renderer,close){preview,offset,holes,simplify,style,magnet->
-                close();task("Creating trace result",{
+            "trace","detach"->layer?.let{l->TraceStudioDialog(l,renderer,close,initialSplit=dialog=="detach"){preview,offset,holes,simplify,style,magnet->
+                close();if(style==TraceStyle.SPLIT){
+                    task("Separating stickers",{TraceStudio.split(assets,l,preview,offset,simplify)}){pieces->
+                        val current=history.current.layers.find{it.id==l.id} ?: return@task
+                        val stack=history.current.layers.flatMap{if(it.id==current.id)listOf(it.copy(visible=false))+pieces else listOf(it)}
+                        selected=pieces.first().id;commit(history.current.copy(layers=stack));message="Detached ${pieces.size} stickers · original retained"
+                    }
+                }else task("Creating trace result",{
                     val cut=if(style==TraceStyle.MAGNET)CutOutline(0.0,0.0,listOf(magnet))
                         else TraceStudio.outline(preview,offset,holes||style==TraceStyle.DETACH,simplify)
                     cut to if(style==TraceStyle.DETACH)TraceStudio.detach(assets,l,preview) else null
@@ -665,6 +680,28 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 }
             }}
 
+            "cutNodes"->layer?.let{l->if(!l.locked&&l.cut!=null)CutNodeEditor(l,renderer,close){cut->
+                commit(history.current.setLayer(l.copy(cut=cut)));close();message="Cut points updated"
+            }}
+            "order"->layer?.let{l->AlertDialog(onDismissRequest=close,title={Text("Layer order")},text={
+                Column{listOf(LayerOrder.FRONT to "Bring to front",LayerOrder.FORWARD to "Bring forward",LayerOrder.BACKWARD to "Send backward",LayerOrder.BACK to "Send to back").forEach{(order,label)->
+                    TextButton(onClick={commit(history.current.arrangeLayer(l.id,order))},enabled=!l.locked){Text(label)}
+                }}
+            },confirmButton={TextButton(onClick=close){Text("Done")}})}
+            "position"->layer?.let{l->AlertDialog(onDismissRequest=close,title={Text("Reposition")},text={
+                Column(Modifier.verticalScroll(rememberScrollState())){
+                    FlowActions{FlowPill("Left"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.LEFT)))};FlowPill("Center X"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.CENTER_X)))};FlowPill("Right"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.RIGHT)))}}
+                    FlowActions{FlowPill("Top"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.TOP)))};FlowPill("Center Y"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.CENTER_Y)))};FlowPill("Bottom"){commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.BOTTOM)))}}
+                    TextButton(onClick={commit(doc.setLayer(l.positionOn(doc.canvas,PagePosition.CENTER)))}){Text("Center on page")}
+                    Text("Nudge by 1 mm",style=MaterialTheme.typography.labelMedium)
+                    FlowActions{
+                        listOf("←" to (-1.0 to 0.0),"↑" to (0.0 to -1.0),"↓" to (0.0 to 1.0),"→" to (1.0 to 0.0)).forEach{(label,delta)->
+                            FlowPill(label,enabled=!l.locked){commit(history.current.move(l.id,delta.first,delta.second))}
+                        }
+                    }
+                    TextButton(onClick={dialog="geometry"}){Text("Exact coordinates and size")}
+                }
+            },confirmButton={TextButton(onClick=close){Text("Done")}})}
             "addText"->TextEditor("",close){addLayer(shape(ShapeKind.TEXT,it));close()}
             "editText"->layer?.let{l->TextEditor(l.text,close){commit(doc.setLayer(l.copy(text=it,cut=null)));close()}}
             "border"->layer?.let{l->BorderDialog(l.borderArgb,close){argb->commit(doc.setLayer(l.copy(borderArgb=argb)));close()}}

@@ -1,3 +1,6 @@
+# 2.3.0-beta1
+- Added core tests for layer ordering, locked layers, rotation-aware placement, polygon point insert/move/delete and undo; vector component crop/hole/diagonal tests. CI pending; no device test performed.
+
 # 2.2.0-beta1
 - Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Initial CI 50521512371 failed on a nested Compose constraints receiver; corrected explicit captured panel height. Retry build job 155888744442 (run 50521845444) passed all unit tests, lintDebug and assembleDebug. APK archive digest and APK ZIP integrity verified; ARM64 present. APK SHA-256 09f79b95d55a387a6d21c989b758d7ab6187d2ccd5239cf657f35088acc34ff6. Visual smoke job 155889444278 failed before app installation: emulator executable was not on PATH. Corrected SDK executable path; retry 50522644987 build succeeded, but visual job 155891830910 failed before APK installation: unknown AVD name. Set explicit shared AVD/user directories and made visual smoke optional through workflow_dispatch. This last environment fix is unverified. No emulator screen was captured and no on-device UI pass claimed.
 - No device, S Pen, or cutter validation yet.

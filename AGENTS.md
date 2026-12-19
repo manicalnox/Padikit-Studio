@@ -3,3 +3,5 @@ For "Proceed": read the roadmap, master plan, progress, bug tracker, changelog, 
 Implement real tools only; label unavailable functionality plainly. Add automated regression tests for all core geometry, document persistence and export changes. Run build/tests/lint and record actual output; never claim device or Cameo tests without evidence.
 Preserve package com.padikit.studio unless user approves change; increment versionCode monotonically. Keep signing keys, customer assets, tokens and local files outside Git; require a private persistent signing process before distributing upgrades. Respect font and model licenses. Do not change repository visibility without explicit request.
 Update PROGRESS.md, BUG_TRACKER.md, CHANGELOG.md and TEST_REPORT.md each milestone, and VERSION.json plus Gradle versions for releases. Report exact commit/build status and limitations. Nico Connect/MCP deferred until requested.
+
+For every update, read PROJECT.md, UPDATE.md, PROGRESS.md and AGENTS.md first; read other docs only as needed, inspect relevant code, record checkpoints and keep docs concise.

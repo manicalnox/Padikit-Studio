@@ -1,3 +1,7 @@
+# 2.3.0-beta1 — Priority editing
+- Separate connected artwork into cropped image layers with cut paths; retained source. Edit polygon nodes with selection, drag, insert/delete, fit, zoom/pan and local undo. Added layer ordering, page alignment/nudges, viewport clipping, visible pan/quick delete and additional device-font choices.
+- Full precision roadmap pending.
+
 # 2.2.0-beta1 — Creative Flow visual correction
 - Rebuilt the native dashboard and editor from the selected B prototype: original line icons, exact palette, gradient create card, project grid, bottom navigation, pill modes, floating icon toolbar, shadowed paper and animated/collapsible contextual inspector.
 - Five workspaces have distinct tool trays; all existing tools accessible via More. Wide screens use side rail and inspector.
