@@ -3,7 +3,7 @@
 - Local imported LiteRT FLOAT32 RGB super-resolution model execution, overlapped tiles, edge alpha handling and progress. No bundled trained models.
 - Traditional 1/2/3/4x enlargement with sharpening; compare preview and non-destructive enhanced layers.
 - Optional sampled internal cut holes and straight/45-degree line correction.
-- APK targets arm64 and x86_64 native runtimes. CI and device verification pending.
+- APK targets arm64 and x86_64 native runtimes. CI passed after Maven mirror retry; APK verified. Device and model inference verification pending.
 
 ## 1.0.0-rc2 — 2026-12-19
 - Manual cut contours, ARGB border colors, reusable font library, personal canvas sizes, reversible near-white knockout, PNG density metadata.

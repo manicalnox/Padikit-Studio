@@ -1,6 +1,7 @@
 # V2.0.0-beta1 test record
 - Initial V2 CI run 50500698517 failed during Gradle root configuration due to HTTP 429 from Maven Central; no compilation result. Added Google-hosted Central mirror and enabled develop Gradle cache writes for retry.
-- Pending CI: existing JVM geometry/document/export tests, model tensor/tile/alpha tests, optional-hole and line-snap regression tests, app compilation/lint/APK.
+- Retry CI run 50501178065 passed :core:test, :engines:vector:test, :app:testDebugUnitTest, :app:lintDebug and :app:assembleDebug. Build source e0cef942538b71accb9c31e528875036c08e50f6. New model tensor/tile/alpha, hole and line-snap tests included. No runtime inference test.
+- Artifact 17315605081 verified against GitHub SHA-256 5fd09cbcf384811ec46603c4878ff594702e7b5481e147a2332c504eeb69943f. APK 20,141,154 bytes, SHA-256 fa6af9dd82f73f1ed9e1df8a4b6300c59111393809025cdd7001f9bf90c51555. ZIP integrity, manifest/dex and both ARM64/x86-64 LiteRT JNI binaries verified; ELF LOAD segments aligned to 16 KiB. No on-device install confirmed.
 - Pending device: imported model inference, transparency, memory, preview, project recovery and physical cutting. No model inference quality claim.
 - RC2 stable-release hardware/signing gates remain open.
 
