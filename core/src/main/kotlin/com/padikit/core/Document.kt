@@ -1,0 +1,78 @@
+package com.padikit.core
+
+/** Physical geometry remains in millimetres when print DPI changes. */
+fun CanvasSpec.widthMm(): Double = toMm(width)
+fun CanvasSpec.heightMm(): Double = toMm(height)
+private fun CanvasSpec.toMm(value: Double): Double = when (unit) {
+    UnitOfMeasure.MM -> value
+    UnitOfMeasure.CM -> value * 10
+    UnitOfMeasure.IN -> value * 25.4
+    UnitOfMeasure.PX -> value * 25.4 / dpi
+}
+
+enum class ShapeKind { RECTANGLE, ELLIPSE }
+
+data class Layer(
+    val id: String,
+    val name: String,
+    val kind: ShapeKind,
+    val x: Double,
+    val y: Double,
+    val width: Double,
+    val height: Double,
+    val argb: Long = 0xFFFFDE59,
+    val visible: Boolean = true,
+    val locked: Boolean = false
+) {
+    init {
+        require(id.isNotBlank() && name.isNotBlank())
+        require(listOf(x, y, width, height).all { it.isFinite() && kotlin.math.abs(it) <= 1e12 })
+        require(width > 0 && height > 0)
+        require(argb in 0..0xFFFFFFFFL)
+    }
+    fun contains(px: Double, py: Double): Boolean {
+        if (!visible || px < x || py < y || px > x + width || py > y + height) return false
+        if (kind == ShapeKind.RECTANGLE) return true
+        val dx = (px - x) / width * 2 - 1
+        val dy = (py - y) / height * 2 - 1
+        return dx * dx + dy * dy <= 1
+    }
+}
+
+data class StudioDocument(val canvas: CanvasSpec, val layers: List<Layer> = emptyList()) {
+    init { require(layers.map { it.id }.distinct().size == layers.size) }
+    /** Bottom-to-top stack, including locked layers so they remain selectable. */
+    fun hit(x: Double, y: Double): Layer? =
+        if (x in 0.0..canvas.widthMm() && y in 0.0..canvas.heightMm())
+            layers.lastOrNull { it.contains(x, y) } else null
+    fun add(layer: Layer) = copy(layers = layers + layer)
+    fun setLayer(layer: Layer) = copy(layers = layers.map { if (it.id == layer.id) layer else it })
+    fun move(id: String, dx: Double, dy: Double): StudioDocument {
+        val l = layers.find { it.id == id } ?: return this
+        if (l.locked || !l.visible) return this
+        return setLayer(l.copy(x = l.x + dx, y = l.y + dy))
+    }
+    fun delete(id: String) = copy(layers = layers.filterNot { it.id == id && !it.locked })
+    fun reorder(id: String, direction: Int): StudioDocument {
+        val from = layers.indexOfFirst { it.id == id }
+        if (from < 0 || layers[from].locked) return this
+        val to = (from + direction.coerceIn(-1, 1)).coerceIn(0, layers.lastIndex)
+        if (from == to) return this
+        val stack = layers.toMutableList()
+        stack.add(to, stack.removeAt(from))
+        return copy(layers = stack.toList())
+    }
+}
+
+data class EditorHistory(
+    val current: StudioDocument,
+    val past: List<StudioDocument> = emptyList(),
+    val future: List<StudioDocument> = emptyList()
+) {
+    fun record(next: StudioDocument): EditorHistory =
+        if (current == next) this else EditorHistory(next, (past + current).takeLast(50), emptyList())
+    fun undo(): EditorHistory =
+        if (past.isEmpty()) this else EditorHistory(past.last(), past.dropLast(1), listOf(current) + future)
+    fun redo(): EditorHistory =
+        if (future.isEmpty()) this else EditorHistory(future.first(), (past + current).takeLast(50), future.drop(1))
+}

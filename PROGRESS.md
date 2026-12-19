@@ -1,15 +1,16 @@
-# Progress — 0.0.1
-Status legend: implemented in source (not verified), planned, verified.
+# Progress — 0.0.2
+Status: source implementation unless explicitly verified.
 | Feature | Status |
 |---|---|
-| Modular project + CI configuration | Implemented in source |
-| Five workspace selectors and day/night appearance | Implemented in source |
-| Built-in canvas presets, custom sizes/DPI, orientation | Implemented in source |
-| Blank proportional artboard + local settings persistence | Implemented in source |
-| Pure stroke smoothing sample | Implemented in source; not connected to UI |
-| Unit tests for dimensions and smoothing | Written; execution pending |
-| Build, installation and hardware testing | Pending |
-| Shared editing model, artwork/fonts, layers and S Pen input | Planned |
-| Offsets, vector tools, exports, nesting and AI | Planned |
+| GitHub access and develop branch | Verified |
+| First CI | Failed before compile: sdkmanager missing |
+| Android SDK setup step | Added; CI pending |
+| Five workspaces, themes, canvas presets/custom size | Implemented |
+| Physical rectangle/ellipse layers, selection and drag | Implemented |
+| Geometry/size fields, layer visibility/lock/order/color/delete | Implemented |
+| Undo/redo and versioned active-workspace autosave | Implemented |
+| Canvas, stroke, document and codec tests | Written; execution pending |
+| Dedicated tools by workspace, image/text import and font management | Planned |
+| S Pen, offsets, export, nesting and AI | Planned |
 | MCP | Deferred |
-Next action: check the first CI run, address problems, add Gradle wrapper and then begin 0.1 document/editor implementation.
+Next: verify CI and device installation, then image import and text editing on the shared canvas.

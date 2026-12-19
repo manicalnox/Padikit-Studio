@@ -1,4 +1,9 @@
 # Changelog
+## 0.0.2 — 2026-12-19
+- Set up Android SDK in CI to address the first failed build.
+- Added physical-unit shape document, layer controls, selection and dragging, exact geometry, undo/redo, versioned workspace autosave and tests.
+- Device testing and compilation pending.
+
 ## 0.0.1 — 2026-12-19
 - Initialized modular Kotlin/Compose source, core canvas dimensions/presets, workspace selector, themes and persistent canvas settings.
 - Added standalone smoothing primitive and unit tests.
