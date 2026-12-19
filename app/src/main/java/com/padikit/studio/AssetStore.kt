@@ -42,7 +42,7 @@ internal class AssetStore(private val context:Context) {
     /** Content-addressed originals, streaming copy, no public storage permission. */
     fun import(uri:Uri):String=resolver.openInputStream(uri)?.use{store(it)}
         ?: throw IOException("Cannot open selected file")
-    private fun store(input:InputStream,expected:String?=null):String {
+    private fun store(input:InputStream,expected:String?=null,limit:Long=Long.MAX_VALUE):String {
         val temp=File.createTempFile("import-",".tmp",directory)
         try{
             val digest=MessageDigest.getInstance("SHA-256")
@@ -52,6 +52,7 @@ internal class AssetStore(private val context:Context) {
                 while(true){
                     val n=input.read(buffer);if(n<0)break
                     bytes+=n
+                    require(bytes<=limit){"Selected file exceeds allowed size"}
                     if(bytes>directory.usableSpace+temp.length()-8L*1024*1024)throw IOException("Not enough free storage")
                     digest.update(buffer,0,n);out.write(buffer,0,n)
                 }
@@ -61,6 +62,15 @@ internal class AssetStore(private val context:Context) {
             val destination=file(hash)
             if(!destination.exists() && !temp.renameTo(destination))throw IOException("Unable to save asset")
             return hash
+        }finally{temp.delete()}
+    }
+    fun importModel(uri:Uri):String=resolver.openInputStream(uri)?.use{store(it,limit=64L*1024*1024)}
+        ?: throw IOException("Cannot open selected model")
+    fun storeGenerated(bitmap:Bitmap):String{
+        val temp=tempPng()
+        try{
+            temp.outputStream().buffered().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)){"PNG encoding failed"}}
+            return temp.inputStream().buffered().use{store(it)}
         }finally{temp.delete()}
     }
     private fun orientation(hash:String)=runCatching {

@@ -84,7 +84,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
             }
         }
     }
-    fun trace(l:Layer,offset:Double,threshold:Int=32):CutOutline{
+    fun trace(l:Layer,offset:Double,threshold:Int=32,includeHoles:Boolean=false):CutOutline{
         require(offset.isFinite() && offset>=0 && offset<=50.0){"Offset must be between 0 and 50 mm"}
         require(threshold in 1..255)
         val extra=if(l.kind==ShapeKind.STROKE)l.strokeMm/2 else 0.0
@@ -104,7 +104,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
             bitmap.getPixels(pixels,0,w,0,0,w,h)
         }finally{bitmap.recycle()}
         val binary=BooleanArray(w*h){(pixels[it] ushr 24)>=threshold}
-        val loops=MaskContours.extract(binary,w,h,offset/sample).map{loop->
+        val loops=MaskContours.extract(binary,w,h,offset/sample,includeHoles).map{loop->
             loop.map{DocPoint(it.x*sample-margin,it.y*sample-margin)}
         }
         require(loops.isNotEmpty()){"No visible artwork to trace"}

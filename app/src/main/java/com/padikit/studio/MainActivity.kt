@@ -87,6 +87,8 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
     var drawingCutId by remember{mutableStateOf<String?>(null)}
     var penOnly by remember{mutableStateOf(false)}
     var smoothing by remember{mutableStateOf(0.65f)}
+    var straight by remember{mutableStateOf(false)}
+    var snap45 by remember{mutableStateOf(true)}
     var guides by remember{mutableStateOf(true)}
     var showSize by remember{mutableStateOf(false)}
     var dialog by remember{mutableStateOf("")}
@@ -95,6 +97,15 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
     var transparent by rememberSaveable{mutableStateOf(true)}
     var pendingOutput by rememberSaveable{mutableStateOf(Output.PNG.name)}
     var upscaleFactor by rememberSaveable{mutableStateOf(2)}
+    val modelPrefs=remember{context.getSharedPreferences("enhance-model",android.content.Context.MODE_PRIVATE)}
+    var model by remember{mutableStateOf(modelPrefs.getString("hash",null)?.let{hash->
+        runCatching{
+            if(!assets.file(hash).isFile)null else EnhanceModel(hash,modelPrefs.getString("name","Custom model")!!,
+                modelPrefs.getInt("width",0),modelPrefs.getInt("height",0),modelPrefs.getInt("scale",0))
+        }.getOrNull()
+    })}
+    var progress by remember{mutableIntStateOf(-1)}
+    var comparison by remember{mutableStateOf<Comparison?>(null)}
     val doc=history.current
     val layer=doc.layers.find{it.id==selected}
     fun save(next:StudioDocument){runCatching{persist(next,mode,dark)}.onFailure{message="Autosave failed: ${it.message}"}}
@@ -111,14 +122,49 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
     }
     fun <T> task(label:String,work:()->T,onDone:(T)->Unit){
         if(busy.isNotEmpty())return
-        busy=label;message=""
+        busy=label;message="";progress=-1
         scope.launch{
             try{
                 val result=withContext(Dispatchers.IO){work()}
                 onDone(result)
             }catch(t:Exception){message=t.message ?: "Operation failed"}
             catch(t:OutOfMemoryError){message="Insufficient memory for this operation. Reduce the resolution."}
-            finally{busy=""}
+            catch(t:LinkageError){message="Native model runtime could not load on this device. Use traditional enhancement."}
+            finally{busy="";progress=-1}
+        }
+    }
+    val modelPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)task("Checking custom model",{
+            val hash=assets.importModel(uri);val g=LocalEnhancer.inspect(assets.file(hash))
+            EnhanceModel(hash,assets.name(uri),g.width,g.height,g.scale)
+        }){loaded->
+            model=loaded;modelPrefs.edit().putString("hash",loaded.hash).putString("name",loaded.name)
+                .putInt("width",loaded.width).putInt("height",loaded.height).putInt("scale",loaded.scale).apply()
+            dialog="enhance";message="Custom model loaded"
+        }
+    }
+    fun enhanceImage(original:Layer,ai:Boolean,factor:Int,sharp:Int,range255:Boolean=false){
+        if(original.kind!=ShapeKind.IMAGE || original.locked)return
+        val selectedModel=model
+        if(ai&&selectedModel==null)return
+        dialog=""
+        task(if(ai)"Running custom AI model" else "Enhancing image",{
+            var last=-1
+            val report:(Int)->Unit={percent->
+                if(percent!=last){last=percent;scope.launch{progress=percent}}
+            }
+            val hash=if(ai)LocalEnhancer.ai(assets,original,assets.file(requireNotNull(selectedModel).hash),range255,report)
+                else LocalEnhancer.traditional(assets,original,factor,sharp,report)
+            val sourceHash=requireNotNull(original.asset)
+            hash to Comparison(assets.preview(sourceHash,original.whiteThreshold),assets.preview(hash),
+                assets.imageSize(sourceHash),assets.imageSize(hash))
+        }){(hash,result)->
+            val current=history.current.layers.find{it.id==original.id} ?: return@task
+            val enhanced=current.copy(id=UUID.randomUUID().toString(),name=current.name+" · "+(if(ai)"Model" else "Enhanced"),
+                asset=hash,visible=true,locked=false,cut=null,whiteThreshold=0)
+            val stack=history.current.layers.flatMap{item->if(item.id==current.id)listOf(item.copy(visible=false),enhanced) else listOf(item)}
+            commit(history.current.copy(layers=stack));selected=enhanced.id
+            comparison=result;dialog="compare";message="Enhanced image added. Re-trace cut paths as needed."
         }
     }
     val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -208,7 +254,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                 },{name->
                     presetPrefs.edit().remove(name).apply();customPresets=customPresets.filterNot{it.name==name}
                 }){commit(doc.copy(canvas=it));showSize=false}
-                Artboard(doc,selected,renderer,draw,penOnly,smoothing,guides,{selected=it},{commit(it)}){stroke->
+                Artboard(doc,selected,renderer,draw,penOnly,smoothing,straight&&drawingCutId==null,snap45,guides,{selected=it},{commit(it)}){stroke->
                     val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
                     if(target==null){addLayer(stroke);draw=true}
                     else{
@@ -237,7 +283,8 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                     if(mode==Workspace.PRODUCTION || mode==Workspace.HYBRID)
                         OutlinedButton(onClick={dialog="sheet"},enabled=layer!=null){Text("Arrange")}
                     if(mode==Workspace.ENHANCE){
-                        OutlinedButton(onClick={dialog="upscale"},enabled=layer?.kind==ShapeKind.IMAGE){Text("2× / 4× upscale")}
+                        OutlinedButton(onClick={dialog="enhance"},enabled=layer?.kind==ShapeKind.IMAGE && !layer.locked){Text("Enhance")}
+                        OutlinedButton(onClick={dialog="upscale"},enabled=layer?.kind==ShapeKind.IMAGE){Text("Quick PNG 2× / 4×")}
                     }
                 }
                 if(draw){
@@ -246,7 +293,11 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                         Checkbox(penOnly,{penOnly=it});Text("Stylus only")
                         Text("Smooth ${(smoothing*100).roundToInt()}%",Modifier.padding(start=10.dp))
                     }
-                    Slider(smoothing,{smoothing=it},valueRange=0f..1f)
+                    if(drawingCutId==null)Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(straight,{straight=it});Text("Straight line")
+                        if(straight){Checkbox(snap45,{snap45=it});Text("45° snap")}
+                    }
+                    if(!straight||drawingCutId!=null)Slider(smoothing,{smoothing=it},valueRange=0f..1f)
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
                     OutlinedButton(onClick={apply(history.undo())},enabled=history.past.isNotEmpty(),modifier=Modifier.weight(1f)){Text("Undo")}
@@ -295,8 +346,8 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                 }
             }}
             "geometry"->layer?.let{l->GeometryDialog(l,close){commit(doc.setLayer(it));close()}}
-            "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold->
-                close();task("Tracing sticker outline",{renderer.trace(l,offset,threshold)}){cut->
+            "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold,holes->
+                close();task("Tracing sticker outline",{renderer.trace(l,offset,threshold,holes)}){cut->
                     commit(history.current.setLayer(l.copy(cut=cut)))
                     message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
                 }
@@ -325,6 +376,11 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                     Text("PNG uses the canvas DPI. Cut files contain closed cut paths only. Print at actual size.",style=MaterialTheme.typography.bodySmall)
                 }
             },confirmButton={TextButton(onClick=close){Text("Close")}})
+            "enhance"->layer?.let{l->EnhanceDialog(model,close,{close();modelPicker.launch(arrayOf("*/*"))},
+                {model=null;modelPrefs.edit().clear().apply()},
+                {factor,sharp->enhanceImage(l,false,factor,sharp)},
+                {range->enhanceImage(l,true,1,0,range)})}
+            "compare"->comparison?.let{CompareDialog(it){comparison=null;close()}}
             "upscale"->AlertDialog(onDismissRequest=close,title={Text("Resample image")},text={
                 Column{
                     Text("Offline filtered enlargement, preserves transparency. This is traditional resampling.")
@@ -332,6 +388,11 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                 }
             },confirmButton={TextButton(onClick=close){Text("Cancel")}})
         }
-        if(busy.isNotEmpty())AlertDialog(onDismissRequest={},title={Text(busy)},text={CircularProgressIndicator()},confirmButton={})
+        if(busy.isNotEmpty())AlertDialog(onDismissRequest={},title={Text(busy)},text={
+            if(progress<0)CircularProgressIndicator() else Column{
+                LinearProgressIndicator(progress={progress.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth())
+                Text("${progress.coerceIn(0,100)}%")
+            }
+        },confirmButton={})
     }
 }

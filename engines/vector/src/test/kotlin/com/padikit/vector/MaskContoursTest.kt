@@ -14,6 +14,15 @@ class MaskContoursTest {
             (x in 2..9 && y in 2..9 && !(x in 4..6 && y in 4..6)) || (x in 17..20 && y in 3..6)}
         assertEquals(2,MaskContours.extract(mask,w,h,0.0).size)
     }
+    @Test fun optionalHoleHasOppositeWindingAndClosesWithDilation(){
+        val w=20;val h=20
+        val ring=BooleanArray(w*h){i->val x=i%w;val y=i/w
+            x in 3..16 && y in 3..16 && !(x in 8..11 && y in 8..11)}
+        val loops=MaskContours.extract(ring,w,h,0.0,true)
+        fun area(p:List<Point>)=p.indices.sumOf{i->val a=p[i];val b=p[(i+1)%p.size];a.x*b.y-b.x*a.y}
+        assertEquals(2,loops.size);assertTrue(loops.any{area(it)>0});assertTrue(loops.any{area(it)<0})
+        assertEquals(1,MaskContours.extract(ring,w,h,2.0,true).size)
+    }
     @Test fun emptyAndDiagonalAreSafe(){
         assertTrue(MaskContours.extract(BooleanArray(4),2,2,1.0).isEmpty())
         assertEquals(2,MaskContours.extract(booleanArrayOf(true,false,false,true),2,2,0.0).size)

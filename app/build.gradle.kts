@@ -10,8 +10,9 @@ android {
         applicationId = "com.padikit.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.0-rc2"
+        versionCode = 5
+        versionName = "2.0.0-beta1"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -22,6 +23,7 @@ android {
 kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core"))
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
     implementation(project(":engines:vector"))
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.activity:activity-compose:1.9.3")

@@ -1,3 +1,8 @@
+# V2.0.0-beta1 test record
+- Pending CI: existing JVM geometry/document/export tests, model tensor/tile/alpha tests, optional-hole and line-snap regression tests, app compilation/lint/APK.
+- Pending device: imported model inference, transparency, memory, preview, project recovery and physical cutting. No model inference quality claim.
+- RC2 stable-release hardware/signing gates remain open.
+
 # Test report — 1.0.0-rc2
 - Foundation first two CI attempts failed at Android SDK setup; explicit SDK package configuration fixed them.
 - Foundation CI run 50496452726 green (unit tests, lint and debug APK). No device installation check.

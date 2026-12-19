@@ -1,3 +1,8 @@
+# Progress — 2.0.0-beta1
+- User approved proceeding to V2 after reviewing the proposed release roadmap. This is a beta branch update, not a claim that V1 stable hardware validation completed.
+- On-device custom .tflite model execution, traditional sharpen/resize, layer comparison, hole tracing and straight/snap correction implemented; build verification pending.
+- Remaining: compatible model selection and phone testing, persistent signing, measured Cameo validation; exact vector/Bézier, true nesting, templates, font packs, tiled final export and MCP still planned.
+
 # Progress — 1.0.0-rc2
 | Feature | Status |
 |---|---|

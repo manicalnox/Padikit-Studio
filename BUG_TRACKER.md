@@ -7,4 +7,6 @@
 | B-004 | High | Open | Physical S Pen, print/cut calibration, and exported SVG/DXF tested by actual Cameo pending. |
 | B-005 | Medium | Open | Workspaces share core tools; advanced UI and dedicated editing modes incomplete. |
 | B-006 | Medium | Partially resolved | Project archives and active document save/open implemented; project gallery/revision browsing pending. |
-| B-007 | Medium | Open | Trace uses finite alpha grid, ignores internal holes, and approximates curves; true-shape nesting, advanced vector paths and tiled exports pending. |
+| B-007 | Medium | Open | Trace uses finite alpha grid, optional internal holes supported, and approximates curves; true-shape nesting, advanced vector paths and tiled exports pending. |
+
+| B-008 | High | Open | Custom LiteRT models need Android runtime, quality, alpha and memory tests; no bundled trained weights. |

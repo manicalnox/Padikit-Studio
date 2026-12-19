@@ -1,3 +1,13 @@
+# Approved development sequence (proposed roadmap 19 Dec 2026)
+- 1.0 stable: physical device/Cameo checks and persistent signing still pending.
+- 1.1 precision: sampled optional holes and straight/45-degree correction in V2 beta; Bézier and exact vector offset pending.
+- 1.2 creative: advanced templates, multi-page, typography and licensed packs pending.
+- 1.3 production: true nesting, registration guidance and tiled final export pending.
+- 2.0 beta: user-authorized custom offline ML + traditional enhancement first. Import trusted compatible model; no trained pack bundled.
+- 2.x: professional output, batch tools and optional ecosystem. MCP deferred.
+
+Historical release gates below remain applicable.
+
 # Roadmap and release gates
 ## 0.0.1 Repository foundation
 Modular builds, core canvas model, starter UI, sample smoothing, tests, CI, requirements. Gate: actual green CI build and install check; not a production-ready editor.

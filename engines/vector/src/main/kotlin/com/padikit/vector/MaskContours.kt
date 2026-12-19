@@ -6,7 +6,7 @@ import kotlin.math.*
  * Callers must provide sufficient transparent padding for the requested radius. Coordinates are grid edges.
  */
 object MaskContours {
-    fun extract(mask: BooleanArray,w:Int,h:Int,radius:Double): List<List<Point>> {
+    fun extract(mask: BooleanArray,w:Int,h:Int,radius:Double,includeHoles:Boolean=false): List<List<Point>> {
         require(w>0 && h>0 && w.toLong()*h==mask.size.toLong() && radius.isFinite() && radius>=0)
         if(!mask.any{it}) return emptyList()
         val filled=if(radius==0.0) mask else dilated(mask,w,h,radius)
@@ -38,8 +38,8 @@ object MaskContours {
                 dir=intArrayOf((dir+1)%4,dir,(dir+3)%4,(dir+2)%4).first{bits and (1 shl it)!=0}
             }while(vertex!=start)
             val area=points.indices.sumOf{i->val p=points[i];val q=points[(i+1)%points.size];p.x*q.y-q.x*p.y}
-            // Positive in screen-down coordinates means exterior. Internal holes are excluded.
-            if(points.size>=3 && area>0)result.add(points)
+            // Positive in screen-down coordinates means exterior. Negative winding marks internal holes; include only when requested.
+            if(points.size>=3 && (area>0 || includeHoles&&area<0))result.add(points)
         }
         return result
     }

@@ -1,7 +1,8 @@
 # Architecture
 - app: Kotlin/Compose Android front end and Android-specific storage/rendering/input adapters.
 - core: pure JVM document model, presets, layer geometry in mm, bounded undo/redo, basic sheet packing, cut exports and PNG density metadata.
-- engines/vector: Kotlin stroke smoothing, sampled Euclidean alpha-mask dilation, closed exterior tracing. Exact polygon boolean/offset processing remains planned.
+- engines/vector: Kotlin stroke smoothing, sampled Euclidean alpha-mask dilation, closed exterior and opt-in interior tracing. Exact polygon boolean/offset processing remains planned.
+- LocalEnhancer: LiteRT CPU via fixed RGB FLOAT32 models, bounded tile geometry in core, independent alpha and original-preserving generated assets; full output still memory-bound. No network or bundled model.
 - Future engines as actual implementations land: raster, typography, cutting, layout, AI, export. Keep Android dependencies out of pure geometry and model code.
 - Use physical millimeters (double precision) as canonical print geometry, pixels for digital inputs; convert with declared DPI and make rounding explicit. Keep artwork transform, cut geometry and viewport transform independent.
 - Project schema: versioned manifest + content-addressed source assets + layers/objects/artboards; save via atomic temp-and-replace and test migrations before release. Schema 2 JSON in atomic active workspace file; original assets are content-addressed, project ZIP archives retain references and verify hashes. Schema 1 migration tested. History is session-only; multi-project browsing and revision management planned.

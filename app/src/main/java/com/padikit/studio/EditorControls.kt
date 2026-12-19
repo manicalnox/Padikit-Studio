@@ -148,9 +148,10 @@ internal fun TextEditor(initial:String,onDismiss:()->Unit,onApply:(String)->Unit
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 @Composable
-internal fun OffsetDialog(layer:Layer,onDismiss:()->Unit,onTrace:(Double,Int)->Unit){
+internal fun OffsetDialog(layer:Layer,onDismiss:()->Unit,onTrace:(Double,Int,Boolean)->Unit){
     var offset by remember{mutableStateOf((layer.cut?.offsetMm ?: 2.0).toString())}
     var threshold by remember{mutableStateOf(32f)}
+    var holes by remember{mutableStateOf(false)}
     val value=offset.toDoubleOrNull()
     AlertDialog(onDismissRequest=onDismiss,title={Text("Sticker cut contour")},text={
         Column{
@@ -158,9 +159,10 @@ internal fun OffsetDialog(layer:Layer,onDismiss:()->Unit,onTrace:(Double,Int)->U
             OutlinedTextField(offset,{offset=it},label={Text("Offset (mm)")},singleLine=true)
             Text("Alpha threshold ${threshold.roundToInt()}")
             Slider(threshold,{threshold=it},valueRange=1f..255f)
-            Text("Traces external contours of transparent artwork. Internal holes are ignored. Opaque backgrounds trace as a rectangle. Accuracy depends on the sampling grid.",style=MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(holes,{holes=it});Text("Include internal holes")}
+            Text("Traces transparent artwork on a sampled grid. Enable holes to cut internal openings; inspect tiny cuts before use. Opaque backgrounds trace as a rectangle.",style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton={TextButton(onClick={onTrace(value!!,threshold.roundToInt())},enabled=value!=null&&value.isFinite()&&value in 0.0..50.0){Text("Generate")}},
+    },confirmButton={TextButton(onClick={onTrace(value!!,threshold.roundToInt(),holes)},enabled=value!=null&&value.isFinite()&&value in 0.0..50.0){Text("Generate")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 @Composable
