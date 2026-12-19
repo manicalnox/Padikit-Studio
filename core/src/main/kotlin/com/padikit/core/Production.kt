@@ -7,7 +7,7 @@ data class Bounds(val left: Double,val top: Double,val right: Double,val bottom:
     val height get() = bottom-top
 }
 fun Layer.productionBounds(): Bounds {
-    val points=cut?.loops?.flatten().orEmpty()
+    val points=cut?.flattened()?.flatten().orEmpty()
     val extra=if(kind==ShapeKind.STROKE)strokeMm/2 else 0.0
     val corners=listOf(DocPoint(-extra,-extra),DocPoint(width+extra,-extra),
         DocPoint(width+extra,height+extra),DocPoint(-extra,height+extra))
@@ -30,7 +30,7 @@ object SheetLayout {
         require(quantity > 0 && quantity.toLong() <= cols.toLong()*rows) { "Quantity exceeds sheet capacity" }
         val b=layer.productionBounds()
         return StudioDocument(sheet,List(quantity){i ->
-            layer.copy(id=idFactory(),name="${layer.name} ${i+1}", locked=false,visible=true,
+            layer.copy(id=idFactory(),groupId=null,name="${layer.name} ${i+1}", locked=false,visible=true,
                 x=margin+(i%cols)*(b.width+gap)-b.left,
                 y=margin+(i/cols)*(b.height+gap)-b.top)
         })
@@ -40,16 +40,28 @@ object SheetLayout {
 object CutExport {
     private fun number(value: Double): String = java.lang.String.format(java.util.Locale.US,"%.6f",value).trimEnd('0').trimEnd('.').let{if(it=="-0")"0" else it}
     private fun polygons(d: StudioDocument) = d.layers.filter{it.visible}.flatMap{l ->
-        l.cut?.loops.orEmpty().map{loop -> loop.map{l.localToWorld(it)}}
+        l.cut?.flattened().orEmpty().map{loop -> loop.map{l.localToWorld(it)}}
     }
     fun svg(d: StudioDocument): String {
         val w=number(d.canvas.widthMm());val h=number(d.canvas.heightMm())
         return buildString {
             append("""<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 $w $h">""")
             append('\n')
-            for(p in polygons(d)){
-                append("""<path fill="none" stroke="#ff0000" stroke-width="0.1" d="M """)
-                append(p.joinToString(" L "){number(it.x)+" "+number(it.y)});append(" Z\"/>\n")
+            for(l in d.layers.filter{it.visible}){
+                val cut=l.cut?:continue
+                fun xy(p:DocPoint)=l.localToWorld(p).let{number(it.x)+" "+number(it.y)}
+                cut.loops.forEachIndexed{i,ring->
+                    append("""<path fill="none" stroke="#ff0000" stroke-width="0.1" d="M """)
+                    append(xy(ring.first()))
+                    for(j in ring.indices){
+                        val k=(j+1)%ring.size;val a=ring[j];val b=ring[k]
+                        val u=cut.handles[CutNode(i,j)];val v=cut.handles[CutNode(i,k)]
+                        if(u!=null||v!=null){
+                            append(" C "+xy(u?.let{a+it.outgoing}?:a)+" "+xy(v?.let{b+it.incoming}?:b)+" "+xy(b))
+                        }else if(k!=0)append(" L "+xy(b))
+                    }
+                    append(" Z\"/>\n")
+                }
             }
             append("</svg>\n")
         }

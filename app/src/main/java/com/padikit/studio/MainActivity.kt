@@ -639,7 +639,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         {selected=null;commit(history.current.delete(l.id));close()},
                         {action->if(action=="manualCut"){drawingCutId=l.id;draw=true;navigate=false;tool=FlowTool.DRAW;panelExpanded=true;close()}else dialog=action},
                         {fontPicker.launch(arrayOf("*/*"))},
-                        {val copy=l.copy(id=UUID.randomUUID().toString(),name="${l.name} copy",x=l.x+2,y=l.y+2,locked=false);addLayer(copy);close()})
+                        {val copy=l.copy(groupId=null,id=UUID.randomUUID().toString(),name="${l.name} copy",x=l.x+2,y=l.y+2,locked=false);addLayer(copy);close()})
                     if(!l.locked){
                         FlowActions{FlowPill("Order"){dialog="order"};FlowPill("Position"){dialog="position"};FlowPill("Edit points",enabled=l.cut!=null){dialog="cutNodes"}}
                         Row(Modifier.horizontalScroll(rememberScrollState())){
@@ -651,7 +651,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             val cut=l.cut
                             if(cut!=null){
                                 val separated=cut.loops.mapIndexed{i,points->l.copy(id=UUID.randomUUID().toString(),name="Cut path ${i+1}",kind=ShapeKind.CUT_PATH,
-                                    asset=null,font=null,text="",points=emptyList(),cut=cut.copy(loops=listOf(points)),borderArgb=0L)}
+                                    asset=null,font=null,text="",points=emptyList(),cut=cut.separate(i),vector=emptyList(),groupId=null,borderArgb=0L)}
                                 selected=separated.first().id;commit(doc.copy(layers=doc.layers.map{if(it.id==l.id)it.copy(cut=null)else it}+separated));close()
                             }
                         }){Text("Separate cut contours")}

@@ -14,6 +14,12 @@ class DocumentCodecTest {
             Layer("abc4","Stroke",ShapeKind.STROKE,2.0,2.0,3.0,3.0,points=listOf(DocPoint(0.0,0.0),DocPoint(1.0,1.0)))))
         assertEquals(doc,DocumentCodec.decode(DocumentCodec.encode(doc)))
     }
+    @Test fun precisionRoundTrip(){
+        val l=Layer("a","A",ShapeKind.RECTANGLE,5.0,5.0,12.0,12.0,groupId="pair")
+        val cut=CutOutline(-1.0,0.0,VectorGeometry.source(l)).smoothAt(CutNode(0,1))
+        val d=StudioDocument(CanvasSpec(50.0,50.0,UnitOfMeasure.MM),listOf(l.copy(cut=cut,vector=VectorGeometry.source(l)),l.copy(id="b")))
+        assertEquals(d,DocumentCodec.decode(DocumentCodec.encode(d)))
+    }
     @Test fun schemaOneMigrates(){
         val raw="""{"schema":1,"canvas":{"width":86,"height":54,"unit":"MM","dpi":300},"layers":[{"id":"x","name":"rect","kind":"RECTANGLE","x":0,"y":0,"width":5,"height":5,"argb":4294967295,"visible":true,"locked":false}]}"""
         assertEquals(ShapeKind.RECTANGLE,DocumentCodec.decode(raw).layers.single().kind)

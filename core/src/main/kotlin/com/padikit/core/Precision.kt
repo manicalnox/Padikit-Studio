@@ -36,11 +36,24 @@ fun CutOutline.moveNode(node:CutNode,point:DocPoint):CutOutline =
     copy(loops=loops.mapIndexed{i,loop->if(i==node.loop)loop.mapIndexed{j,p->if(j==node.index)point else p} else loop})
 fun CutOutline.insertAfter(node:CutNode):CutOutline {
     val loop=loops[node.loop];val a=loop[node.index];val b=loop[(node.index+1)%loop.size]
-    return copy(loops=loops.mapIndexed{i,pts->if(i==node.loop)pts.toMutableList().apply{add(node.index+1,DocPoint((a.x+b.x)/2,(a.y+b.y)/2))}else pts})
+    val next=node.copy(index=(node.index+1)%loop.size)
+    val u=handles[node];val v=handles[next]
+    val shifted=handles.mapKeys{(n,_)->if(n.loop==node.loop&&n.index>node.index)n.copy(index=n.index+1)else n}.toMutableMap()
+    var mid=(a+b)*.5
+    if(u!=null||v!=null){
+        val c=u?.let{a+it.outgoing}?:a;val d=v?.let{b+it.incoming}?:b
+        val left=(a+c*2.0+d)*.25;val right=(c+d*2.0+b)*.25
+        mid=(left+right)*.5
+        if(u!=null)shifted[node]=u.copy(outgoing=u.outgoing*.5,smooth=false)
+        if(v!=null)shifted[if(next.index==0)next else next.copy(index=next.index+1)]=v.copy(incoming=v.incoming*.5,smooth=false)
+        shifted[node.copy(index=node.index+1)]=Handles(left-mid,right-mid)
+    }
+    return copy(loops=loops.mapIndexed{i,pts->if(i==node.loop)pts.toMutableList().apply{add(node.index+1,mid)}else pts},handles=shifted)
 }
 fun CutOutline.deleteNode(node:CutNode):CutOutline {
     if(loops[node.loop].size<=3)return this
-    return copy(loops=loops.mapIndexed{i,pts->if(i==node.loop)pts.filterIndexed{j,_->j!=node.index}else pts})
+    val shifted=(handles-node).mapKeys{(n,_)->if(n.loop==node.loop&&n.index>node.index)n.copy(index=n.index-1)else n}
+    return copy(loops=loops.mapIndexed{i,pts->if(i==node.loop)pts.filterIndexed{j,_->j!=node.index}else pts},handles=shifted)
 }
 fun CutOutline.validNodeLoops():Boolean=loops.all{pts->
     pts.distinct().size==pts.size && kotlin.math.abs(pts.indices.sumOf{i->

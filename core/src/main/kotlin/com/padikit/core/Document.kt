@@ -15,9 +15,10 @@ data class DocPoint(val x: Double, val y: Double) {
     init { require(x.isFinite() && y.isFinite()) }
 }
 /** Coordinates are in millimetres relative to the layer origin. */
-data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>) {
+data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>, val handles:Map<CutNode,Handles> = emptyMap()) {
     init {
-        require(offsetMm.isFinite() && offsetMm >= 0 && sampleMm.isFinite() && sampleMm >= 0)
+        require(offsetMm.isFinite() && sampleMm.isFinite() && sampleMm >= 0)
+        require(handles.keys.all{it.loop in loops.indices && it.index in loops[it.loop].indices})
         require(loops.isNotEmpty() && loops.all { it.size >= 3 })
     }
 }
@@ -46,9 +47,12 @@ data class Layer(
     val flipX: Boolean = false,
     val flipY: Boolean = false,
     val opacity: Double = 1.0,
-    val aspectLocked: Boolean = true
+    val aspectLocked: Boolean = true,
+    val groupId:String? = null,
+    val vector:List<List<DocPoint>> = emptyList()
 ) {
     init {
+        require(vector.all{it.size>=3})
         require(id.isNotBlank() && name.isNotBlank())
         require(listOf(x, y, width, height).all { it.isFinite() && kotlin.math.abs(it) <= 1e12 })
         require(width > 0 && height > 0)
@@ -66,6 +70,15 @@ data class Layer(
         if (!visible) return false
         val local=worldToLocal(DocPoint(px,py))
         if(local.x < -1e-8 || local.y < -1e-8 || local.x > width+1e-8 || local.y > height+1e-8)return false
+        if(vector.isNotEmpty()){
+            val u=local.x/width;val v=local.y/height
+            var inside=false
+            for(ring in vector)for(i in ring.indices){
+                val a=ring[i];val b=ring[(i+1)%ring.size]
+                if((a.y>v)!=(b.y>v)&&u<(b.x-a.x)*(v-a.y)/(b.y-a.y)+a.x)inside=!inside
+            }
+            return inside
+        }
         if (kind != ShapeKind.ELLIPSE) return true
         val dx = local.x / width * 2 - 1
         val dy = local.y / height * 2 - 1

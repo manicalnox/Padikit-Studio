@@ -23,20 +23,25 @@ internal object DocumentCodec {
                 .put("strokeMm",l.strokeMm).put("borderArgb",l.borderArgb)
                 .put("systemFont",l.systemFont).put("whiteThreshold",l.whiteThreshold)
                 .put("rotation",l.rotation).put("flipX",l.flipX).put("flipY",l.flipY).put("opacity",l.opacity).put("aspectLocked",l.aspectLocked)
+            l.groupId?.let{json.put("group",it)}
+            if(l.vector.isNotEmpty())json.put("vector",JSONArray().apply{l.vector.forEach{put(points(it))}})
             l.cut?.let{c ->
                 json.put("cut",JSONObject().put("offset",c.offsetMm).put("sample",c.sampleMm)
+                    .put("handles",JSONArray().apply{c.handles.forEach{(node,h)->
+                        put(JSONArray().put(node.loop).put(node.index).put(points(listOf(h.incoming,h.outgoing))).put(h.smooth))
+                    }})
                     .put("loops",JSONArray().apply{c.loops.forEach{put(points(it))}}))
             }
             layers.put(json)
         }
-        return JSONObject().put("schema",3)
+        return JSONObject().put("schema",if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
             .put("canvas",JSONObject().put("width",canvas.width).put("height",canvas.height)
                 .put("unit",canvas.unit.name).put("dpi",canvas.dpi))
             .put("layers",layers).toString()
     }
     fun decode(raw:String):StudioDocument {
         val root=JSONObject(raw)
-        require(root.getInt("schema") in 1..3){"Unsupported project version"}
+        require(root.getInt("schema") in 1..4){"Unsupported project version"}
         val c=root.getJSONObject("canvas")
         val canvas=CanvasSpec(c.getDouble("width"),c.getDouble("height"),
             UnitOfMeasure.valueOf(c.getString("unit")),c.getInt("dpi"))
@@ -45,8 +50,13 @@ internal object DocumentCodec {
             val l=layers.getJSONObject(i)
             val cut=l.optJSONObject("cut")?.let{
                 val loops=it.getJSONArray("loops")
+                val handles=mutableMapOf<CutNode,Handles>()
+                it.optJSONArray("handles")?.let{arr->repeat(arr.length()){j->
+                    val row=arr.getJSONArray(j);val pts=readPoints(row.getJSONArray(2))
+                    handles[CutNode(row.getInt(0),row.getInt(1))]=Handles(pts[0],pts[1],row.getBoolean(3))
+                }}
                 CutOutline(it.getDouble("offset"),it.getDouble("sample"),
-                    List(loops.length()){j->readPoints(loops.getJSONArray(j))})
+                    List(loops.length()){j->readPoints(loops.getJSONArray(j))},handles)
             }
             Layer(l.getString("id"),l.getString("name"),ShapeKind.valueOf(l.getString("kind")),
                 l.getDouble("x"),l.getDouble("y"),l.getDouble("width"),l.getDouble("height"),
@@ -57,7 +67,9 @@ internal object DocumentCodec {
                 strokeMm=l.optDouble("strokeMm",0.6),cut=cut,borderArgb=l.optLong("borderArgb",0xFFFFFFFFL),
                 systemFont=l.optString("systemFont","sans-serif"),whiteThreshold=l.optInt("whiteThreshold",0),
                 rotation=l.optDouble("rotation",0.0),flipX=l.optBoolean("flipX"),flipY=l.optBoolean("flipY"),
-                opacity=l.optDouble("opacity",1.0),aspectLocked=l.optBoolean("aspectLocked",true))
+                opacity=l.optDouble("opacity",1.0),aspectLocked=l.optBoolean("aspectLocked",true),
+                groupId=if(l.isNull("group"))null else l.getString("group"),
+                vector=l.optJSONArray("vector")?.let{arr->List(arr.length()){j->readPoints(arr.getJSONArray(j))}}?:emptyList())
         })
     }
 }

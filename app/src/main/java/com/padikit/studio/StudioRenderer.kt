@@ -23,7 +23,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
     }
     private fun outlines(cut:CutOutline):Path=Path().apply{
         fillType=Path.FillType.EVEN_ODD
-        cut.loops.forEach{addPath(path(it,true))}
+        cut.flattened().forEach{addPath(path(it,true))}
     }
     fun drawDocument(canvas:Canvas,doc:StudioDocument,pxPerMm:Double,preview:Boolean,
                      transparent:Boolean=false,guides:Boolean=false){
@@ -65,6 +65,11 @@ internal class StudioRenderer(private val assets:AssetStore) {
         val w=l.width.toFloat();val h=l.height.toFloat()
         val rect=RectF(0f,0f,w,h)
         val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{color=l.argb.toInt();alpha=(alpha*l.opacity).roundToInt()}
+        if(l.vector.isNotEmpty()){
+            val compound=Path().apply{fillType=Path.FillType.EVEN_ODD}
+            l.vector.forEach{ring->compound.addPath(path(ring.map{DocPoint(it.x*l.width,it.y*l.height)},true))}
+            canvas.drawPath(compound,p);return
+        }
         when(l.kind){
             ShapeKind.RECTANGLE->canvas.drawRect(rect,p)
             ShapeKind.ELLIPSE->canvas.drawOval(rect,p)
@@ -167,7 +172,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
     fun validateCuts(doc:StudioDocument) {
         val layers=doc.layers.filter{it.visible && it.cut!=null}
         require(layers.isNotEmpty()){"Generate a cut path first"}
-        require(layers.all{l->l.cut!!.loops.flatten().all{p->
+        require(layers.all{l->l.cut!!.flattened().flatten().all{p->
             l.localToWorld(p).let{q->q.x in -1e-7..doc.canvas.widthMm()+1e-7 &&
             q.y in -1e-7..doc.canvas.heightMm()+1e-7}
         }}){"A cut path extends outside the sheet. Move or arrange the artwork before export."}
