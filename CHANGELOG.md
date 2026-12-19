@@ -1,3 +1,8 @@
+# 2.2.0-beta1 — Creative Flow visual correction
+- Rebuilt the native dashboard and editor from the selected B prototype: original line icons, exact palette, gradient create card, project grid, bottom navigation, pill modes, floating icon toolbar, shadowed paper and animated/collapsible contextual inspector.
+- Five workspaces have distinct tool trays; all existing tools accessible via More. Wide screens use side rail and inspector.
+- Day/night palette now applied across system bars, editor and home. Existing project format unchanged.
+
 # 2.1.0-beta1 — Creative Flow
 - Added project dashboard with persistent separate documents, browse/search/favorite/folder/archive/duplicate and new-size presets.
 - Added rotate/flip/opacity/aspect lock, two-finger transforms, canvas pan/zoom and rotated SVG/DXF geometry.

@@ -160,9 +160,14 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
             }finally{preview=null;draftView=null}
         }
     }
-    Canvas(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).then(input)){
+    Canvas(modifier.fillMaxWidth().background(flowCanvasColor).then(input)){
         val d=preview ?: doc
         val v=Viewport.fit(size.width,size.height,d.canvas,draftView ?: view)
+        // The approved Flow canvas is a plain lavender/ink stage with a floating paper sheet.
+        for(i in 7 downTo 1){
+            val halo=i.dp.toPx()
+            drawRect(Color.Black.copy(alpha=0.018f),Offset(v.left-halo,v.top+halo*.5f),Size(v.w+halo*2,v.h+halo*1.3f))
+        }
         drawRect(Color.White,Offset(v.left,v.top),Size(v.w,v.h))
         clipRect(v.left,v.top,v.left+v.w,v.top+v.h){
             drawIntoCanvas { cc->

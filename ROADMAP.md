@@ -1,3 +1,6 @@
+# V2.2 visual fidelity gate
+- Recreate approved B Creative Flow native dashboard and editor using original prototype source. Validate via CI build and emulator screenshots plus user device review. No additional production feature parity claimed.
+
 # V2.1 Creative Flow milestone
 - Implemented in source: project home and resume/new, transforms/gestures, trace studio with color/area/filters, sampled magnetic paths and detach.
 - Next gates: device acceptance, persistent signing, advanced editable Bézier/boolean tools, richer templates and multi-page layout, typography/font licenses, calibrated Cameo print-cut and nesting.

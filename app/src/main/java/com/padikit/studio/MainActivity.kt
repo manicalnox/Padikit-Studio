@@ -11,6 +11,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -51,6 +63,10 @@ class MainActivity : ComponentActivity() {
         setContent{
             ProjectApp(library,store,renderer,prefs.getBoolean("dark",false),warning){dark->
                 prefs.edit().putBoolean("dark",dark).apply()
+                WindowCompat.getInsetsController(window,window.decorView).apply{
+                    isAppearanceLightStatusBars=!dark
+                    isAppearanceLightNavigationBars=!dark
+                }
             }
         }
     }
@@ -62,6 +78,7 @@ private fun ProjectApp(library:ProjectLibrary,assets:AssetStore,renderer:StudioR
     var dark by remember{mutableStateOf(initialDark)}
     var auto by remember{mutableStateOf(library.autoResume)}
     var notice by remember{mutableStateOf(warning)}
+    LaunchedEffect(dark){onTheme(dark)}
     var importing by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope();val context=LocalContext.current
     fun put(p:LocalProject){library.save(p);projects=(projects.filterNot{it.id==p.id}+p).sortedByDescending{it.modified}}
@@ -131,7 +148,13 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     var straight by remember{mutableStateOf(false)}
     var snap45 by remember{mutableStateOf(true)}
     var guides by remember{mutableStateOf(true)}
-    var showSize by remember{mutableStateOf(false)}
+    var tool by rememberSaveable{mutableStateOf(FlowTool.SELECT)}
+    var panelExpanded by rememberSaveable{mutableStateOf(true)}
+    var allTools by remember{mutableStateOf(false)}
+    var saveFailed by remember{mutableStateOf(false)}
+    var quickOffset by remember{mutableStateOf("2")}
+    var quickHoles by remember{mutableStateOf(false)}
+    val quickThreshold=32f
     var dialog by remember{mutableStateOf("")}
     var message by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf("")}
@@ -149,7 +172,12 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     var comparison by remember{mutableStateOf<Comparison?>(null)}
     val doc=history.current
     val layer=doc.layers.find{it.id==selected}
-    fun save(next:StudioDocument){runCatching{persist(next,mode,dark,view.copy(selected=selected))}.onFailure{message="Autosave failed: ${it.message}"}}
+    fun save(next:StudioDocument):Boolean{
+        val result=runCatching{persist(next,mode,dark,view.copy(selected=selected))}
+        saveFailed=result.isFailure
+        if(result.isFailure)message="Autosave failed: ${result.exceptionOrNull()?.message}"
+        return result.isSuccess
+    }
     fun apply(next:EditorHistory){history=next;save(next.current)}
     fun commit(next:StudioDocument)=apply(history.record(next))
     fun addLayer(l:Layer){selected=l.id;commit(history.current.add(l));draw=false;drawingCutId=null}
@@ -204,7 +232,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             val enhanced=current.copy(id=UUID.randomUUID().toString(),name=current.name+" · "+(if(ai)"Model" else "Enhanced"),
                 asset=hash,visible=true,locked=false,cut=null,whiteThreshold=0)
             val stack=history.current.layers.flatMap{item->if(item.id==current.id)listOf(item.copy(visible=false),enhanced) else listOf(item)}
-            commit(history.current.copy(layers=stack));selected=enhanced.id
+            selected=enhanced.id;commit(history.current.copy(layers=stack))
             comparison=result;dialog="compare";message="Enhanced image added. Re-trace cut paths as needed."
         }
     }
@@ -228,7 +256,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     val projectPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)task("Opening project",{
             (context.contentResolver.openInputStream(uri)?.use{assets.readProject(it)} ?: throw IOException("Cannot open project")) to assets.name(uri).substringBeforeLast('.')
-        }){(opened,name)->save(history.current);onImportProject(name,opened)}
+        }){(opened,name)->if(save(history.current))onImportProject(name,opened)}
     }
     val savePicker=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
         val uri=result.data?.data
@@ -269,98 +297,295 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             addCategory(Intent.CATEGORY_OPENABLE);type=format.mime;putExtra(Intent.EXTRA_TITLE,"$name.${format.ext}")
         })
     }
-    BackHandler(enabled=busy.isEmpty()){if(dialog.isNotEmpty())dialog="" else{save(doc);onDashboard()}}
+    fun activate(next:FlowTool){
+        if(next==tool&&panelExpanded){panelExpanded=false;return}
+        tool=next;panelExpanded=true;draw=next==FlowTool.DRAW;navigate=false;drawingCutId=null
+    }
+    fun selectMode(next:Workspace){
+        mode=next;tool=FlowTool.SELECT;panelExpanded=true;draw=false;navigate=false;drawingCutId=null;save(doc)
+    }
+    fun runOffset(l:Layer,offset:Double,threshold:Int,holes:Boolean){
+        task("Tracing sticker outline",{renderer.trace(l,offset,threshold,holes)}){cut->
+            val current=history.current.layers.find{it.id==l.id} ?: return@task
+            commit(history.current.setLayer(current.copy(cut=cut)))
+            message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
+        }
+    }
+    LaunchedEffect(layer?.id){quickOffset=(layer?.cut?.offsetMm ?: 2.0).let{if(it==it.toInt().toDouble())it.toInt().toString()else it.toString()}}
+    BackHandler(enabled=busy.isEmpty()){
+        when{dialog.isNotEmpty()->dialog=""
+            allTools->allTools=false
+            panelExpanded->panelExpanded=false
+            else->if(save(doc))onDashboard()}
+    }
     CreativeTheme(dark){
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-            Column(Modifier.safeDrawingPadding().padding(horizontal=10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick={save(doc);onDashboard()},contentPadding=PaddingValues(6.dp)){Text("‹ Projects")}
-                    Column(Modifier.weight(1f)){
-                        Text(project.title,style=MaterialTheme.typography.titleMedium,maxLines=1)
-                        Text("Autosave · ${doc.canvas.dpi} DPI",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+        val c=MaterialTheme.colorScheme
+        val canEdit=layer!=null&&!layer.locked
+        val canTrace=canEdit&&layer?.kind!=ShapeKind.CUT_PATH
+        val isImage=layer?.kind==ShapeKind.IMAGE
+        val isText=layer?.kind==ShapeKind.TEXT
+        val inspectorContent:@Composable ColumnScope.()->Unit={
+            when(tool){
+                FlowTool.SELECT->{
+                    if(layer==null){
+                        FlowEmpty("Tap artwork to select it, or add something new.")
+                        FlowActions{
+                            FlowPill("Import image"){imagePicker.launch(arrayOf("image/*"))}
+                            FlowPill("Add text"){dialog="addText"}
+                            FlowPill("Shapes"){dialog="shapes"}
+                        }
+                    }else{
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){
+                                Text(layer.name,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text("${"%.1f".format(layer.width)} × ${"%.1f".format(layer.height)} mm · ${layer.rotation.roundToInt()}°",
+                                    style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                            }
+                            FlowIconButton(if(layer.locked)R.drawable.cf_lock else R.drawable.cf_unlock,
+                                if(layer.locked)"Unlock layer"else"Lock layer",{commit(doc.setLayer(layer.copy(locked=!layer.locked)))},tint=c.primary)
+                            FlowIconButton(R.drawable.cf_rotate,"Transform layer",{dialog="geometry"},enabled=canEdit)
+                        }
+                        FlowActions{
+                            FlowPill("Properties"){dialog="properties"}
+                            FlowPill("Trace",enabled=canTrace){dialog="trace"}
+                            FlowPill("Offset",enabled=canTrace){tool=FlowTool.OFFSET;panelExpanded=true}
+                            FlowPill(if(layer.visible)"Hide"else"Show"){commit(doc.setLayer(layer.copy(visible=!layer.visible)))}
+                        }
                     }
-                    Button(onClick={dialog="export"},contentPadding=PaddingValues(horizontal=13.dp,vertical=7.dp)){Text("Export")}
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    Workspace.entries.forEach{m->FilterChip(m==mode,{mode=m;draw=false;drawingCutId=null;navigate=false;save(doc)},{Text(m.label)})}
-                }
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){
-                        Text("${doc.canvas.width} × ${doc.canvas.height} ${doc.canvas.unit.label}",style=MaterialTheme.typography.labelLarge)
-                        Text("${(view.zoom*100).roundToInt()}% · ${doc.layers.size} layers",style=MaterialTheme.typography.labelSmall)
+                    FlowActions{
+                        FlowPill("Select",!navigate){navigate=false;draw=false;drawingCutId=null}
+                        FlowPill("Pan / zoom",navigate){navigate=true;draw=false;drawingCutId=null}
+                        FlowPill(if(guides)"Hide cut guides"else"Show cut guides"){guides=!guides}
+                        FlowPill("Size"){dialog="size"}
                     }
-                    TextButton(onClick={view=view.copy(zoom=(view.zoom/1.2f).coerceAtLeast(.5f));save(doc)},contentPadding=PaddingValues(3.dp)){Text("−")}
-                    TextButton(onClick={view=view.copy(zoom=1f,panX=0f,panY=0f);save(doc)},contentPadding=PaddingValues(3.dp)){Text("Fit")}
-                    TextButton(onClick={view=view.copy(zoom=(view.zoom*1.2f).coerceAtMost(8f));save(doc)},contentPadding=PaddingValues(3.dp)){Text("+")}
-                    TextButton(onClick={dialog="size"},contentPadding=PaddingValues(3.dp)){Text("Size")}
+                }
+                FlowTool.DRAW->{
+                    if(drawingCutId!=null)FlowEmpty("Draw a closed contour around the selected artwork.")
+                    FlowActions{
+                        FlowPill("Pen-only",penOnly){penOnly=!penOnly}
+                        FlowPill("Straight",straight){straight=!straight}
+                        FlowPill("45° snap",snap45){snap45=!snap45}
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("Smooth",style=MaterialTheme.typography.labelMedium)
+                        Slider(smoothing,{smoothing=it},modifier=Modifier.weight(1f).padding(horizontal=6.dp))
+                        Text("${(smoothing*100).roundToInt()}%",style=MaterialTheme.typography.labelMedium)
+                    }
+                    FlowActions{
+                        FlowPill(if(draw)"Stop drawing"else"Draw",draw){draw=!draw;navigate=false;drawingCutId=null}
+                        FlowPill("Manual cut",enabled=canEdit){drawingCutId=selected;draw=true;navigate=false}
+                        FlowPill("Pen settings"){dialog="pen"}
+                    }
+                }
+                FlowTool.OFFSET->{
+                    if(layer==null)FlowEmpty("Select artwork on the canvas to trace its outline.")
+                    else if(!canTrace)FlowEmpty("Unlock an artwork layer to generate an offset.")
+                    val amount=quickOffset.toDoubleOrNull()
+                    FlowActions{
+                        listOf(0,2,3,5).forEach{n->FlowPill("${n} mm",amount==n.toDouble(),canTrace){quickOffset=n.toString()}}
+                        Surface(color=c.surfaceVariant,shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,flowLine)){
+                            BasicTextField(quickOffset,{quickOffset=it},modifier=Modifier.width(65.dp).heightIn(min=40.dp),
+                                enabled=canTrace,singleLine=true,textStyle=TextStyle(color=c.onSurface,fontSize=13.sp),
+                                cursorBrush=SolidColor(c.primary),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+                                decorationBox={inner->Row(Modifier.padding(7.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.weight(1f)){if(quickOffset.isEmpty())Text("mm",fontSize=12.sp,color=c.onSurfaceVariant);inner()};Text("mm",fontSize=10.sp,color=c.onSurfaceVariant)}})
+                        }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("Cut inner holes",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        Switch(quickHoles,{quickHoles=it},enabled=canTrace)
+                    }
+                    FlowActions{
+                        Button(onClick={layer?.let{runOffset(it,amount ?: 2.0,quickThreshold.roundToInt(),quickHoles)}},enabled=canTrace&&amount!=null&&amount.isFinite()&&amount in 0.0..50.0){Text("Generate")}
+                        FlowPill("Trace studio",enabled=canTrace){dialog="trace"}
+                        FlowPill("Advanced",enabled=canTrace){dialog="offset"}
+                    }
+                    if(layer?.cut!=null)FlowActions{
+                        FlowPill("Border color",enabled=canEdit){dialog="border"}
+                        FlowPill("Remove cut",enabled=canEdit){commit(doc.setLayer(layer.copy(cut=null)))}
+                    }
+                }
+                FlowTool.LAYERS->{
+                    if(doc.layers.isEmpty())FlowEmpty("No layers yet. Import an image, add text or a shape.")
+                    doc.layers.asReversed().take(100).forEach{l->
+                        Surface(color=if(l.id==selected)c.primaryContainer else c.surfaceVariant,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,if(l.id==selected)c.primary else flowLine)){
+                            Row(Modifier.fillMaxWidth().clickable{selected=l.id;draw=false;navigate=false;drawingCutId=null;save(doc)}.padding(start=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(Color(l.argb.toInt())))
+                                Spacer(Modifier.width(8.dp))
+                                Text(l.name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                FlowIconButton(if(l.visible)R.drawable.cf_eye else R.drawable.cf_eyeoff,if(l.visible)"Hide "+l.name else "Show "+l.name,{commit(doc.setLayer(l.copy(visible=!l.visible)))})
+                                FlowIconButton(if(l.locked)R.drawable.cf_lock else R.drawable.cf_unlock,if(l.locked)"Unlock "+l.name else "Lock "+l.name,{commit(doc.setLayer(l.copy(locked=!l.locked)))})
+                                FlowIconButton(R.drawable.cf_more,"Properties for "+l.name,{selected=l.id;save(doc);dialog="properties"})
+                            }
+                        }
+                    }
+                    if(doc.layers.size>100)FlowPill("View all ${doc.layers.size} layers"){dialog="layers"}
+                    if(layer!=null)FlowActions{FlowPill("Properties"){dialog="properties"};FlowPill("Full layer list"){dialog="layers"}}
+                }
+                FlowTool.SIZE->{
+                    FlowEmpty(doc.canvas.flowSize()+" · ${doc.canvas.dpi} DPI")
+                    FlowActions{
+                        listOf("A4","NFC landscape","Instagram post").forEach{n->
+                            val spec=Presets.all.first{it.name==n}.canvas
+                            FlowPill(if(n=="NFC landscape")"86 × 54"else if(n=="Instagram post")"1080 × 1080"else n,doc.canvas==spec){
+                                view=ProjectView();commit(doc.copy(canvas=spec))
+                            }
+                        }
+                        FlowPill("Custom"){dialog="size"}
+                    }
+                }
+                FlowTool.IMAGE->{
+                    FlowActions{
+                        FlowPill("Import"){imagePicker.launch(arrayOf("image/*"))}
+                        FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
+                        FlowPill("Transform",enabled=isImage&&canEdit){dialog="geometry"}
+                        FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
+                    }
+                    if(!isImage)FlowEmpty("Import a picture, or select an existing image.")
+                }
+                FlowTool.TEXT->{
+                    FlowActions{
+                        FlowPill("Add text"){dialog="addText"}
+                        FlowPill("Edit",enabled=isText&&canEdit){dialog="editText"}
+                        FlowPill("Fonts",enabled=isText&&canEdit){dialog="fonts"}
+                        FlowPill("Import font",enabled=isText&&canEdit){fontPicker.launch(arrayOf("*/*"))}
+                    }
+                    if(isText&&layer!=null){
+                        Text(layer.text,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+                        FlowActions{FlowPill("Properties"){dialog="properties"};FlowPill("Transform",enabled=canEdit){dialog="geometry"}}
+                    }
+                }
+                FlowTool.SHAPES->{
+                    FlowActions{
+                        listOf(ShapeKind.RECTANGLE to "Rectangle",ShapeKind.ELLIPSE to "Circle",ShapeKind.TRIANGLE to "Triangle",ShapeKind.STAR to "Star").forEach{(kind,name)->
+                            FlowPill(name){addLayer(shape(kind))}
+                        }
+                    }
+                    if(layer!=null&&layer.kind!=ShapeKind.IMAGE)FlowActions{
+                        listOf(0xFF171717,0xFFFFDE59,0xFFEF5D7F,0xFF6BA9E8,0xFF72B899,0xFFFFFFFF).forEach{value->
+                            Surface(onClick={color(layer,value)},enabled=canEdit,shape=RoundedCornerShape(20.dp),color=Color(value.toInt()),border=BorderStroke(1.dp,flowLine),modifier=Modifier.size(38.dp)){}
+                        }
+                        FlowPill("Properties"){dialog="properties"}
+                    }
+                }
+                FlowTool.ENHANCE,FlowTool.ADJUST->{
+                    if(!isImage)FlowEmpty("Select an image to use offline enhancement.")
+                    FlowActions{
+                        FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
+                        FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
+                        FlowPill("Resample PNG",enabled=isImage){dialog="upscale"}
+                    }
+                    FlowEmpty(if(model!=null)"Custom model: ${model?.name}"else"Local processing · import a compatible model in Enhance")
+                }
+                FlowTool.ARRANGE->{
+                    FlowEmpty(doc.canvas.flowSize()+" · ${doc.canvas.dpi} DPI")
+                    FlowActions{
+                        FlowPill("Arrange copies",enabled=canEdit){dialog="sheet"}
+                        FlowPill("Paper size"){dialog="size"}
+                        FlowPill(if(guides)"Hide cut guides"else"Show cut guides"){guides=!guides}
+                    }
+                }
+                FlowTool.OUTPUT->{
+                    FlowActions{listOf(Output.PNG,Output.PDF,Output.SVG,Output.DXF).forEach{f->FlowPill(f.ext.uppercase()){export(f)}}}
+                    FlowActions{FlowPill("Print + cut ZIP"){export(Output.BUNDLE)};FlowPill("Editable project"){export(Output.PROJECT)};FlowPill("Options"){dialog="export"}}
+                }
+            }
+        }
+        val canvasContent:@Composable (Modifier)->Unit={mod->
+            Column(mod.background(flowCanvasColor)){
+                Row(Modifier.fillMaxWidth().padding(start=13.dp,end=6.dp,top=4.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(if(mode==Workspace.PRODUCTION)"Print sheet"else"Artboard 01",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+                    FlowIconButton(R.drawable.cf_hand,"Pan / zoom",{navigate=!navigate;draw=false;drawingCutId=null;tool=FlowTool.SELECT},tint=if(navigate)c.primary else c.onSurfaceVariant)
+                    FlowIconButton(R.drawable.cf_ruler,"Canvas dimensions",{dialog="size"},tint=c.onSurfaceVariant)
                 }
                 Artboard(doc,selected,renderer,draw,penOnly,smoothing,straight&&drawingCutId==null,snap45,guides,view,navigate,
                     modifier=Modifier.weight(1f).fillMaxWidth(),
                     onView={view=it.copy(selected=selected);save(history.current)},
-                    onSelect={selected=it;save(history.current)},onCommit={commit(it)}){stroke->
+                    onSelect={if(selected!=it){selected=it;save(history.current)}},onCommit={commit(it)}){stroke->
                     val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
-                    if(target==null){addLayer(stroke);draw=true}
+                    if(target==null){addLayer(stroke);draw=true;tool=FlowTool.DRAW}
                     else{
                         val points=stroke.points.map{target.worldToLocal(DocPoint(stroke.x+it.x*stroke.width,stroke.y+it.y*stroke.height))}
                         val area=points.indices.sumOf{i->val a=points[i];val b=points[(i+1)%points.size];a.x*b.y-b.x*a.y}
                         if(points.size<3 || abs(area)<0.01)message="Draw a closed outline around the selected artwork."
                         else{
                             commit(history.current.setLayer(target.copy(cut=CutOutline(0.0,0.0,listOf(points)))))
-                            drawingCutId=null;draw=false;message="Manual cut path added"
+                            drawingCutId=null;draw=false;tool=FlowTool.SELECT;message="Manual cut path added"
                         }
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    FilterChip(!draw&&!navigate,{draw=false;navigate=false;drawingCutId=null},{Text("Select")})
-                    FilterChip(navigate,{navigate=!navigate;draw=false;drawingCutId=null},{Text("Pan / zoom")})
-                    FilterChip(draw,{draw=!draw;navigate=false;drawingCutId=null},{Text("Draw")})
-                    TextButton(onClick={apply(history.undo())},enabled=history.past.isNotEmpty(),contentPadding=PaddingValues(4.dp)){Text("Undo")}
-                    TextButton(onClick={apply(history.redo())},enabled=history.future.isNotEmpty(),contentPadding=PaddingValues(4.dp)){Text("Redo")}
-                    TextButton(onClick={guides=!guides},contentPadding=PaddingValues(4.dp)){Text(if(guides)"Hide cut" else "Show cut")}
-                }
-                if(draw)Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(if(drawingCutId!=null)"Draw around artwork" else "Pen · smooth ${(smoothing*100).roundToInt()}%",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-                    TextButton(onClick={dialog="pen"}){Text("Pen settings")}
-                }
-                if(layer!=null){
-                    Surface(color=MaterialTheme.colorScheme.surface,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.padding(horizontal=9.dp,vertical=5.dp)){
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Column(Modifier.weight(1f)){
-                                    Text(layer.name,style=MaterialTheme.typography.titleSmall,maxLines=1)
-                                    Text("${"%.1f".format(layer.width)} × ${"%.1f".format(layer.height)} mm · ${layer.rotation.roundToInt()}°",style=MaterialTheme.typography.labelSmall)
-                                }
-                                TextButton(onClick={commit(doc.setLayer(layer.copy(locked=!layer.locked)))},contentPadding=PaddingValues(6.dp)){Text(if(layer.locked)"Unlock" else "Lock")}
-                                TextButton(onClick={dialog="geometry"},enabled=!layer.locked,contentPadding=PaddingValues(5.dp)){Text("Transform")}
-                            }
-                            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                OutlinedButton(onClick={dialog="trace"},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH,contentPadding=PaddingValues(horizontal=10.dp,vertical=3.dp)){Text("Trace")}
-                                OutlinedButton(onClick={dialog="offset"},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH,contentPadding=PaddingValues(horizontal=10.dp,vertical=3.dp)){Text("Offset")}
-                                TextButton(onClick={dialog="properties"},contentPadding=PaddingValues(horizontal=8.dp)){Text("Properties")}
-                            }
+                Row(Modifier.fillMaxWidth().padding(start=12.dp,end=9.dp,bottom=8.dp,top=3.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(doc.canvas.flowSize(),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+                        Text("${doc.canvas.dpi} DPI · ${doc.layers.size} layers",style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
+                    }
+                    Surface(color=c.surface,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,flowLine),shadowElevation=2.dp){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            FlowIconButton(R.drawable.cf_minus,"Zoom out",{view=view.copy(zoom=(view.zoom/1.2f).coerceAtLeast(.5f));save(doc)})
+                            Text("${(view.zoom*100).roundToInt()}%",style=MaterialTheme.typography.labelMedium)
+                            FlowIconButton(R.drawable.cf_plus,"Zoom in",{view=view.copy(zoom=(view.zoom*1.2f).coerceAtMost(8f));save(doc)})
+                            FlowIconButton(R.drawable.cf_fit,"Fit artboard",{view=view.copy(zoom=1f,panX=0f,panY=0f);save(doc)})
                         }
                     }
-                }
-                Surface(shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=6.dp,vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.CenterVertically){
-                        TextButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image")}
-                        TextButton(onClick={dialog="addText"}){Text("+ Text")}
-                        TextButton(onClick={dialog="shapes"}){Text("Shapes")}
-                        TextButton(onClick={dialog="layers"}){Text("Layers")}
-                        if(mode==Workspace.PRODUCTION||mode==Workspace.HYBRID)TextButton(onClick={dialog="sheet"},enabled=layer!=null){Text("Arrange")}
-                        if(mode==Workspace.ENHANCE){
-                            TextButton(onClick={dialog="enhance"},enabled=layer?.kind==ShapeKind.IMAGE&&!layer.locked){Text("Enhance")}
-                            TextButton(onClick={dialog="upscale"},enabled=layer?.kind==ShapeKind.IMAGE){Text("Quick PNG")}
-                        }
-                        TextButton(onClick={dialog="project"}){Text("More")}
-                    }
-                }
-                if(message.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(message,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,maxLines=2)
-                    TextButton(onClick={message=""},contentPadding=PaddingValues(3.dp)){Text("Dismiss")}
                 }
             }
         }
+        Surface(Modifier.fillMaxSize(),color=c.background){
+            Column(Modifier.fillMaxSize().safeDrawingPadding()){
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=3.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
+                    FlowIconButton(R.drawable.cf_back,"Back to projects",{if(save(doc))onDashboard()})
+                    Column(Modifier.weight(1f)){
+                        Text(project.title,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            FlowIcon(if(saveFailed)R.drawable.cf_close else R.drawable.cf_check,null,Modifier.size(13.dp),if(saveFailed)c.error else c.onSurfaceVariant)
+                            Spacer(Modifier.width(3.dp))
+                            Text(if(saveFailed)"Save failed"else"Saved locally",style=MaterialTheme.typography.labelSmall,color=if(saveFailed)c.error else c.onSurfaceVariant,maxLines=1)
+                        }
+                    }
+                    FlowIconButton(R.drawable.cf_undo,"Undo",{apply(history.undo())},history.past.isNotEmpty())
+                    FlowIconButton(R.drawable.cf_redo,"Redo",{apply(history.redo())},history.future.isNotEmpty())
+                    Button(onClick={dialog="export"},shape=RoundedCornerShape(10.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp)){
+                        FlowIcon(R.drawable.cf_export,null,Modifier.size(17.dp));Spacer(Modifier.width(4.dp));Text("Export",fontSize=12.sp)
+                    }
+                }
+                HorizontalDivider(color=flowLine)
+                FlowModeBar(mode,::selectMode)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+                    val wide=maxWidth>=720.dp
+                    val panelHeight=(maxHeight*.34f).coerceIn(94.dp,240.dp)
+                    if(wide){
+                        Row(Modifier.fillMaxSize()){
+                            FlowToolTray(mode,tool,panelExpanded,::activate,{allTools=true},true)
+                            canvasContent(Modifier.weight(1f).fillMaxHeight())
+                            if(panelExpanded)FlowInspector(tool.panelTitle,true,{panelExpanded=it},(maxHeight-56.dp).coerceAtLeast(70.dp),true,inspectorContent)
+                            else Surface(color=c.surface){FlowIconButton(R.drawable.cf_up,"Open inspector",{panelExpanded=true})}
+                        }
+                    }else Column(Modifier.fillMaxSize()){
+                        canvasContent(Modifier.weight(1f).fillMaxWidth())
+                        FlowToolTray(mode,tool,panelExpanded,::activate,{allTools=true})
+                        FlowInspector(tool.panelTitle,panelExpanded,{panelExpanded=it},panelHeight,content=inspectorContent)
+                    }
+                }
+                if(message.isNotEmpty())Surface(color=c.primaryContainer){
+                    Row(Modifier.fillMaxWidth().padding(start=10.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(message,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=c.onPrimaryContainer,maxLines=2)
+                        FlowIconButton(R.drawable.cf_close,"Dismiss message",{message=""})
+                    }
+                }
+            }
+        }
+        if(allTools)AlertDialog(onDismissRequest={allTools=false},title={Text("All tools")},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                FlowTool.entries.chunked(3).forEach{group->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        group.forEach{t->FlowToolTile(t.iconId(),t.label,tool==t,{allTools=false;tool=t;panelExpanded=true;draw=t==FlowTool.DRAW;navigate=false;drawingCutId=null},Modifier.weight(1f))}
+                        repeat(3-group.size){Spacer(Modifier.weight(1f))}
+                    }
+                }
+                HorizontalDivider(color=flowLine)
+                FlowActions{FlowPill("Project files"){allTools=false;dialog="project"};FlowPill(if(dark)"Day theme"else"Night theme"){dark=!dark;save(doc);allTools=false}}
+                FlowActions{FlowPill("Properties",enabled=layer!=null){allTools=false;dialog="properties"};FlowPill("Trace studio",enabled=canTrace){allTools=false;dialog="trace"}}
+            }
+        },confirmButton={TextButton(onClick={allTools=false}){Text("Done")}})
         val close={dialog=""}
         when(dialog){
             "size"->AlertDialog(onDismissRequest=close,title={Text("Canvas size")},text={
@@ -389,7 +614,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             "layers"->AlertDialog(onDismissRequest=close,title={Text("Layers · ${doc.layers.size}")},text={
                 LazyColumn(Modifier.heightIn(max=420.dp)){
                     items(doc.layers.asReversed(),key={it.id}){item->
-                        Surface(Modifier.fillMaxWidth().clickable{selected=item.id;draw=false;navigate=false;drawingCutId=null;save(doc);dialog="properties"},
+                        Surface(Modifier.fillMaxWidth().clickable{selected=item.id;draw=false;navigate=false;drawingCutId=null;tool=FlowTool.SELECT;save(doc);dialog="properties"},
                             color=if(item.id==selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,shape=MaterialTheme.shapes.medium){
                             Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
                                 Box(Modifier.size(17.dp).background(Color(item.argb.toInt())));Spacer(Modifier.width(8.dp))
@@ -402,8 +627,8 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             "properties"->layer?.let{l->AlertDialog(onDismissRequest=close,title={Text("Layer properties")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())){
                     LayerTools(l,doc,{commit(history.current.setLayer(it))},{commit(history.current.reorder(l.id,it))},
-                        {commit(history.current.delete(l.id));selected=null;close()},
-                        {action->if(action=="manualCut"){drawingCutId=l.id;draw=true;navigate=false;close()}else dialog=action},
+                        {selected=null;commit(history.current.delete(l.id));close()},
+                        {action->if(action=="manualCut"){drawingCutId=l.id;draw=true;navigate=false;tool=FlowTool.DRAW;panelExpanded=true;close()}else dialog=action},
                         {fontPicker.launch(arrayOf("*/*"))},
                         {val copy=l.copy(id=UUID.randomUUID().toString(),name="${l.name} copy",x=l.x+2,y=l.y+2,locked=false);addLayer(copy);close()})
                     if(!l.locked){
@@ -417,7 +642,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             if(cut!=null){
                                 val separated=cut.loops.mapIndexed{i,points->l.copy(id=UUID.randomUUID().toString(),name="Cut path ${i+1}",kind=ShapeKind.CUT_PATH,
                                     asset=null,font=null,text="",points=emptyList(),cut=cut.copy(loops=listOf(points)),borderArgb=0L)}
-                                commit(doc.copy(layers=doc.layers.map{if(it.id==l.id)it.copy(cut=null)else it}+separated));selected=separated.first().id;close()
+                                selected=separated.first().id;commit(doc.copy(layers=doc.layers.map{if(it.id==l.id)it.copy(cut=null)else it}+separated));close()
                             }
                         }){Text("Separate cut contours")}
                     }
@@ -454,14 +679,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             }}
             "geometry"->layer?.let{l->GeometryDialog(l,close){commit(doc.setLayer(it));close()}}
             "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold,holes->
-                close();task("Tracing sticker outline",{renderer.trace(l,offset,threshold,holes)}){cut->
-                    commit(history.current.setLayer(l.copy(cut=cut)))
-                    message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
-                }
+                close();runOffset(l,offset,threshold,holes)
             }}
             "sheet"->layer?.let{l->SheetDialog(l,close){sheet,margin,gap,qty->
                 runCatching{SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}}
-                    .onSuccess{commit(it);selected=null;close()}.onFailure{message=it.message ?: "Layout failed";close()}
+                    .onSuccess{selected=null;commit(it);close()}.onFailure{message=it.message ?: "Layout failed";close()}
             }}
             "project"->AlertDialog(onDismissRequest=close,title={Text("Project files")},text={
                 Column{
@@ -473,7 +695,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             },confirmButton={TextButton(onClick=close){Text("Close")}})
             "new"->AlertDialog(onDismissRequest=close,title={Text("Create separate project?")},
                 text={Text("Your current project remains saved. Start a blank project with the same size, or use the dashboard for more sizes and templates.")},
-                confirmButton={TextButton(onClick={save(doc);close();onNew(StudioDocument(doc.canvas))}){Text("Create")}},
+                confirmButton={TextButton(onClick={if(save(doc)){close();onNew(StudioDocument(doc.canvas))}}){Text("Create")}},
                 dismissButton={TextButton(onClick=close){Text("Cancel")}})
             "export"->AlertDialog(onDismissRequest=close,title={Text("Export")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())){

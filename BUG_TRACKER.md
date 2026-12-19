@@ -1,3 +1,7 @@
+# 2.2 visual acceptance
+- B visual mismatch addressed in native source, pending visual smoke and user review.
+- Debug signing and physical Cameo/S Pen validation remain open. Existing data schema unchanged.
+
 # 2.1 beta acceptance
 - Open: device gestures, project migration and persistence, memory on large documents, actual Cameo physical alignment.
 - Trace filters and magnet are sampled approximations; exact vector editing remains a future gate.

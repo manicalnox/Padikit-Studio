@@ -1,3 +1,7 @@
+# 2.2.0-beta1
+- Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Compilation and UI smoke pending.
+- No device, S Pen, or cutter validation yet.
+
 # 2.1.0-beta1
 - New regression tests: transformed hit/bounds/gesture geometry, schema 3 compatibility, project persistence codec, trace masks and magnetic connections.
 - GitHub Actions run 50519887528 succeeded: core/vector unit tests, Android unit tests, lintDebug, assembleDebug. APK ZIP digest and embedded archive verified; ARM64 binaries present. APK SHA-256: 5b8d0101706f81853c52b42d2474dbc9b7596969b818fe99a6dc0dd7391e7280. Device and Cameo tests not run.

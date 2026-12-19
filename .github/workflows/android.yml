@@ -38,3 +38,52 @@ jobs:
           name: test-reports
           path: '**/build/reports/'
           if-no-files-found: warn
+  visual-smoke:
+    if: github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Padikit-Studio-debug
+          path: apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-35;google_apis;x86_64"
+      - name: Launch disposable emulator
+        shell: bash
+        run: |
+          set -eu
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo no | avdmanager create avd -n creative-flow -k 'system-images;android-35;google_apis;x86_64' --force
+          nohup emulator -avd creative-flow -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > emulator.log 2>&1 &
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 100); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install apk/*.apk
+      - name: Smoke test actual native UI and capture screenshots
+        run: python scripts/creative_flow_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Creative-Flow-visual-smoke
+          path: |
+            visual-smoke/
+            emulator.log
+          if-no-files-found: warn

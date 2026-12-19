@@ -2,6 +2,16 @@ package com.padikit.studio
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,19 +33,27 @@ import kotlin.math.min
 
 @Composable
 internal fun CreativeTheme(dark:Boolean,content:@Composable ()->Unit){
-    val scheme=if(dark)darkColorScheme(primary=Color(0xFFD2B9FF),onPrimary=Color(0xFF30204E),
+    val scheme=if(dark)darkColorScheme(primary=Color(0xFFD2B9FF),onPrimary=Color(0xFF2F174A),
         primaryContainer=Color(0xFF413255),onPrimaryContainer=Color(0xFFEDE4FF),
         background=Color(0xFF221D2C),surface=Color(0xFF2E273A),surfaceVariant=Color(0xFF3E344C),
-        onSurface=Color(0xFFF1EBFA),onSurfaceVariant=Color(0xFFC0B3D1),outline=Color(0xFF776684))
+        onSurface=Color(0xFFF1EBFA),onSurfaceVariant=Color(0xFFB7A9CA),outline=Color(0xFF776684))
     else lightColorScheme(primary=Color(0xFF785AD1),onPrimary=Color.White,primaryContainer=Color(0xFFE6DFFF),
         onPrimaryContainer=Color(0xFF38226C),background=Color(0xFFFBF9FF),surface=Color.White,
         surfaceVariant=Color(0xFFEEEBF7),onSurface=Color(0xFF302843),onSurfaceVariant=Color(0xFF756C88),outline=Color(0xFFC7BFD8))
-    MaterialTheme(colorScheme=scheme,content=content)
+    val typography=Typography().let{base->base.copy(
+        headlineLarge=base.headlineLarge.copy(fontSize=30.sp,lineHeight=34.sp,letterSpacing=(-.8).sp,fontWeight=FontWeight.Bold),
+        titleLarge=base.titleLarge.copy(fontSize=20.sp,letterSpacing=(-.4).sp,fontWeight=FontWeight.SemiBold),
+        titleMedium=base.titleMedium.copy(fontSize=16.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-.15).sp),
+        titleSmall=base.titleSmall.copy(fontSize=14.sp,fontWeight=FontWeight.SemiBold),
+        bodySmall=base.bodySmall.copy(fontSize=12.sp,lineHeight=16.sp),
+        labelMedium=base.labelMedium.copy(fontSize=12.sp,fontWeight=FontWeight.Medium))}
+    MaterialTheme(colorScheme=scheme,typography=typography,shapes=Shapes(small=RoundedCornerShape(9.dp),
+        medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(15.dp),extraLarge=RoundedCornerShape(19.dp)),content=content)
 }
 
 @Composable
 internal fun ProjectThumb(document:StudioDocument,renderer:StudioRenderer,modifier:Modifier=Modifier){
-    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceVariant)){
+    Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)){
         val c=document.canvas;val scale=min((size.width-12f).coerceAtLeast(1f)/c.widthMm(),(size.height-12f).coerceAtLeast(1f)/c.heightMm())
         val w=c.widthMm()*scale;val h=c.heightMm()*scale
         drawIntoCanvas{cc->
@@ -61,79 +79,135 @@ internal fun CreativeDashboard(projects:List<LocalProject>,lastId:String?,dark:B
     var manage by remember{mutableStateOf<LocalProject?>(null)}
     var showSettings by remember{mutableStateOf(false)}
     val last=projects.find{it.id==lastId&&!it.archived} ?: projects.firstOrNull{!it.archived}
+    var sort by remember{mutableStateOf("Recently edited")}
+    var sorting by remember{mutableStateOf(false)}
     val shown=projects.filter{p->
         (if(filter=="Archive")p.archived else !p.archived)&&
             (filter!="Favorites"||p.favorite) &&
-            (p.title+" "+p.folder+" "+p.mode.label).contains(query,ignoreCase=true)
-    }.sortedByDescending{it.modified}
+            (p.title+" "+p.folder+" "+p.mode.label+" "+p.document.canvas.flowSize()).contains(query,ignoreCase=true)
+    }.let{if(sort=="Name")it.sortedBy{p->p.title.lowercase()}else it.sortedByDescending{p->p.modified}}
     CreativeTheme(dark){
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-            Column(Modifier.safeDrawingPadding().padding(horizontal=17.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Surface(color=MaterialTheme.colorScheme.primary,shape=MaterialTheme.shapes.medium){Text("P",Modifier.padding(horizontal=12.dp,vertical=7.dp),color=MaterialTheme.colorScheme.onPrimary,style=MaterialTheme.typography.titleLarge)}
+        val c=MaterialTheme.colorScheme
+        Surface(Modifier.fillMaxSize(),color=c.background){
+            Column(Modifier.fillMaxSize().safeDrawingPadding()){
+                Row(Modifier.fillMaxWidth().heightIn(min=57.dp).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(c.primary),contentAlignment=Alignment.Center){
+                        FlowIcon(R.drawable.cf_logo,null,Modifier.size(25.dp),c.onPrimary)
+                    }
                     Column(Modifier.weight(1f).padding(start=10.dp)){
                         Text("PADIKIT STUDIO",style=MaterialTheme.typography.titleMedium)
-                        Text("Creative workspace",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("My workspace",style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
                     }
-                    TextButton(onClick={showSettings=true}){Text("Settings")}
+                    FlowIconButton(R.drawable.cf_settings,"Settings",{showSettings=true})
                 }
-                LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=16.dp)){
-                    item{
-                        Text("My projects",style=MaterialTheme.typography.headlineLarge)
-                        Text("Pick up where you left off.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(13.dp))
-                        Surface(onClick={newSpec=Presets.all.first{it.name=="A4"}.canvas},color=MaterialTheme.colorScheme.primary,
-                            shape=MaterialTheme.shapes.extraLarge,modifier=Modifier.fillMaxWidth()){
-                            Row(Modifier.padding(horizontal=19.dp,vertical=22.dp),verticalAlignment=Alignment.CenterVertically){
-                                Column(Modifier.weight(1f)){
-                                    Text("New project",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onPrimary)
-                                    Text("Choose a size or template",color=MaterialTheme.colorScheme.onPrimary,style=MaterialTheme.typography.bodyMedium)
+                HorizontalDivider(color=flowLine)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+                    val columns=when{maxWidth>=820.dp->4;maxWidth>=600.dp->3;else->2}
+                    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=18.dp),
+                        verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        item{
+                            Text("My projects",style=MaterialTheme.typography.headlineLarge)
+                            Text("Pick up where you left off.",color=c.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(16.dp))
+                            val heroShape=RoundedCornerShape(19.dp)
+                            Box(Modifier.fillMaxWidth().height(109.dp).clip(heroShape)
+                                .background(Brush.linearGradient(listOf(c.primary,if(dark)Color(0xFFB18BE9)else Color(0xFFA887ED))))
+                                .clickable{newSpec=Presets.all.first{it.name=="A4"}.canvas}.padding(16.dp)){
+                                Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text("New project",style=MaterialTheme.typography.titleLarge,color=c.onPrimary)
+                                        Spacer(Modifier.height(5.dp))
+                                        Text("Start with a size or template",style=MaterialTheme.typography.bodySmall,color=c.onPrimary)
+                                    }
+                                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(50)).background(c.onPrimary.copy(alpha=.15f)),contentAlignment=Alignment.Center){
+                                        FlowIcon(R.drawable.cf_plus,"New project",Modifier.size(25.dp),c.onPrimary)
+                                    }
                                 }
-                                Text("+",style=MaterialTheme.typography.displaySmall,color=MaterialTheme.colorScheme.onPrimary)
                             }
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            listOf("Instagram post","Instagram story/reel","NFC landscape","A4").forEach{name->
-                                FilterChip(false,{newSpec=Presets.all.first{it.name==name}.canvas},{Text(when(name){"Instagram post"->"Instagram";"Instagram story/reel"->"Story";"NFC landscape"->"NFC card";else->name})})
-                            }
-                        }
-                        if(warning!=null)Text(warning,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-                    }
-                    if(last!=null)item{
-                        Text("Continue editing",style=MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(7.dp))
-                        ElevatedCard(onClick={onOpen(last)},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large){
-                            Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
-                                ProjectThumb(last.document,renderer,Modifier.size(90.dp,68.dp))
-                                Column(Modifier.weight(1f).padding(start=12.dp)){
-                                    Text(last.title,style=MaterialTheme.typography.titleMedium,maxLines=1)
-                                    Text("${last.document.canvas.width} × ${last.document.canvas.height} ${last.document.canvas.unit.label}",style=MaterialTheme.typography.bodySmall)
-                                    Text("Autosaved · "+last.mode.label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(9.dp))
+                            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                listOf("Instagram post" to "Instagram","Instagram story/reel" to "Story","NFC landscape" to "NFC card","A4" to "Print A4").forEach{(name,label)->
+                                    FlowPill(label){newSpec=Presets.all.first{it.name==name}.canvas}
                                 }
-                                Text("›",style=MaterialTheme.typography.headlineSmall)
+                            }
+                            if(warning!=null)Text(warning,style=MaterialTheme.typography.bodySmall,color=c.error)
+                        }
+                        if(last!=null&&filter=="Recent")item{
+                            Text("Continue editing",style=MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(8.dp))
+                            Surface(onClick={onOpen(last)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),color=c.surface,border=BorderStroke(1.dp,flowLine)){
+                                Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                    ProjectThumb(last.document,renderer,Modifier.size(87.dp,67.dp))
+                                    Column(Modifier.weight(1f).padding(start=11.dp)){
+                                        Text(last.title,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        Text(last.document.canvas.flowSize(),style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                                        Text("Autosaved · "+last.mode.label,style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
+                                    }
+                                    FlowIcon(R.drawable.cf_chevron,"Continue editing",Modifier.size(20.dp),c.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        item{
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Text(when(filter){"Folders"->"Project files";"Favorites"->"Favorite projects";"Archive"->"Archived projects";else->"All projects"},
+                                    style=MaterialTheme.typography.titleSmall,modifier=Modifier.weight(1f))
+                                FlowIconButton(R.drawable.cf_export,"Import project",onImport)
+                                Box{
+                                    FlowIconButton(R.drawable.cf_sort,"Sort projects",{sorting=true})
+                                    DropdownMenu(sorting,{sorting=false}){
+                                        listOf("Recently edited","Name").forEach{v->DropdownMenuItem(text={Text(v)},onClick={sort=v;sorting=false})}
+                                        DropdownMenuItem(text={Text(if(filter=="Archive")"Show recent" else "View archive")},onClick={filter=if(filter=="Archive")"Recent"else"Archive";sorting=false})
+                                    }
+                                }
+                            }
+                            Surface(color=c.surfaceVariant,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,flowLine)){
+                                BasicTextField(query,{query=it},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),singleLine=true,
+                                    textStyle=TextStyle(color=c.onSurface,fontSize=14.sp),cursorBrush=SolidColor(c.primary),
+                                    decorationBox={inner->
+                                        Row(Modifier.padding(horizontal=11.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                                            FlowIcon(R.drawable.cf_search,null,Modifier.size(19.dp),c.onSurfaceVariant)
+                                            Spacer(Modifier.width(8.dp));Box(Modifier.weight(1f)){
+                                                if(query.isEmpty())Text("Search projects",style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                                                inner()
+                                            }
+                                            if(query.isNotEmpty())FlowIconButton(R.drawable.cf_close,"Clear search",{query=""})
+                                        }
+                                    })
+                            }
+                        }
+                        if(shown.isEmpty())item{
+                            Surface(color=c.surface,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,flowLine),modifier=Modifier.fillMaxWidth()){
+                                Column(Modifier.padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                    FlowIcon(if(filter=="Favorites")R.drawable.cf_star else R.drawable.cf_folder,null,Modifier.size(29.dp),c.onSurfaceVariant)
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(if(query.isNotBlank())"No matching projects" else if(filter=="Recent")"Your projects will appear here" else "No projects in this view",style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if(filter=="Folders"){
+                            shown.groupBy{it.folder.ifBlank{"Unfiled"}}.toSortedMap().forEach{(folder,group)->
+                                item{Text(folder,style=MaterialTheme.typography.titleSmall,color=c.primary)}
+                                items(group.chunked(columns)){pair->
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                                        pair.forEach{p->Box(Modifier.weight(1f)){ProjectTile(p,renderer,{onOpen(p)},{manage=p})}}
+                                        repeat(columns-pair.size){Spacer(Modifier.weight(1f))}
+                                    }
+                                }
+                            }
+                        }else items(shown.chunked(columns)){pair->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                                pair.forEach{p->Box(Modifier.weight(1f)){ProjectTile(p,renderer,{onOpen(p)},{manage=p})}}
+                                repeat(columns-pair.size){Spacer(Modifier.weight(1f))}
                             }
                         }
                     }
-                    item{
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text("All projects",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-                            TextButton(onClick=onImport){Text("Import")}
-                        }
-                        OutlinedTextField(query,{query=it},label={Text("Search projects")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                            listOf("Recent","Favorites","Folders","Archive").forEach{n->FilterChip(filter==n,{filter=n},{Text(n)})}
-                        }
-                    }
-                    if(shown.isEmpty())item{Text("No projects in this view.",color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                    if(filter=="Folders"){
-                        shown.groupBy{it.folder.ifBlank{"Unfiled"}}.toSortedMap().forEach { (folder,group)->
-                            item{Text(folder,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)}
-                            items(group,key={it.id}){p->ProjectTile(p,renderer,{onOpen(p)},{manage=p})}
-                        }
-                    }else items(shown.chunked(2)){pair->
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                            pair.forEach{p->Box(Modifier.weight(1f)){ProjectTile(p,renderer,{onOpen(p)},{manage=p},true)}}
-                            if(pair.size==1)Spacer(Modifier.weight(1f))
+                }
+                HorizontalDivider(color=flowLine)
+                Surface(color=c.surface){
+                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        listOf(Triple("Recent",R.drawable.cf_home,"Recent"),Triple("Folders",R.drawable.cf_folder,"Folders"),
+                            Triple("Favorites",R.drawable.cf_star,"Favorites"),Triple("Settings",R.drawable.cf_settings,"Settings")).forEach{(label,icon,target)->
+                            FlowToolTile(icon,label,filter==target,{if(target=="Settings")showSettings=true else {filter=target;query=""}},Modifier.weight(1f))
                         }
                     }
                 }
@@ -160,23 +234,26 @@ internal fun CreativeDashboard(projects:List<LocalProject>,lastId:String?,dark:B
             Column{
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Night theme",Modifier.weight(1f));Switch(dark,{onDark()})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Resume last project on launch",Modifier.weight(1f));Switch(autoResume,onAuto)}
+                TextButton(onClick={filter="Archive";showSettings=false}){FlowIcon(R.drawable.cf_archive,null,Modifier.size(19.dp));Spacer(Modifier.width(7.dp));Text("Archived projects")}
                 Text("Project snapshots are stored locally. Export editable projects before uninstalling.",style=MaterialTheme.typography.bodySmall)
             }
         },confirmButton={TextButton(onClick={showSettings=false}){Text("Done")}})
     }
 }
 @Composable
-private fun ProjectTile(p:LocalProject,renderer:StudioRenderer,onOpen:()->Unit,onManage:()->Unit,grid:Boolean=false){
-    ElevatedCard(modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large){
-        if(grid){
-            Column(Modifier.clickable(onClick=onOpen).padding(8.dp)){
-                ProjectThumb(p.document,renderer,Modifier.fillMaxWidth().height(95.dp))
-                Row(verticalAlignment=Alignment.CenterVertically){Text(p.title,Modifier.weight(1f),maxLines=1,style=MaterialTheme.typography.titleSmall);TextButton(onClick=onManage,contentPadding=PaddingValues(2.dp)){Text("⋯")}}
-                Text(p.mode.label+(if(p.favorite)" · ★" else ""),style=MaterialTheme.typography.labelSmall)
+private fun ProjectTile(p:LocalProject,renderer:StudioRenderer,onOpen:()->Unit,onManage:()->Unit){
+    val c=MaterialTheme.colorScheme
+    Surface(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),color=c.surface,border=BorderStroke(1.dp,flowLine)){
+        Column(Modifier.clickable(onClick=onOpen).padding(8.dp)){
+            ProjectThumb(p.document,renderer,Modifier.fillMaxWidth().height(85.dp))
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(p.title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall)
+                    Text(p.document.canvas.flowSize()+" · "+p.mode.label,style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant,maxLines=2)
+                }
+                if(p.favorite)FlowIcon(R.drawable.cf_star,null,Modifier.size(14.dp),c.primary)
+                FlowIconButton(R.drawable.cf_more,"Manage "+p.title,onManage)
             }
-        }else Row(Modifier.clickable(onClick=onOpen).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-            ProjectThumb(p.document,renderer,Modifier.size(70.dp,50.dp));Column(Modifier.weight(1f).padding(start=8.dp)){Text(p.title,maxLines=1);Text(p.mode.label,style=MaterialTheme.typography.labelSmall)}
-            TextButton(onClick=onManage){Text("⋯")}
         }
     }
 }

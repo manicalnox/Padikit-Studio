@@ -1,3 +1,6 @@
+# V2.2 Creative Flow presentation
+- Native CreativeFlowUi primitives and original Design Lab vector icons; core FlowTool defines approved workspace tool sets, independent of rendering. Responsive editor uses same native artboard and document operations in portrait and wide layouts. Existing schema remains unchanged.
+
 # V2.1 evolution
 - ProjectLibrary stores atomic independent project records and view state; CreativeDashboard manages browsing, migration and project creation.
 - Core Transform handles physical layer-space transforms; renderer and export share transforms.
