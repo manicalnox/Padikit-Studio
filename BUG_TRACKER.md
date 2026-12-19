@@ -2,7 +2,7 @@
 | ID | Priority | Status | Description |
 |---|---|---|---|
 | B-001 | Blocker | Resolved | GitHub write access. |
-| B-002 | Blocker | Resolved for foundation | SDK package list fixed; baseline build green. RC pending. |
+| B-002 | Blocker | Resolved | SDK package list fixed; baseline and both release candidate builds green. |
 | B-003 | High | Open | Persistent release signing and update compatibility not yet established. |
 | B-004 | High | Open | Physical S Pen, print/cut calibration, and exported SVG/DXF tested by actual Cameo pending. |
 | B-005 | Medium | Open | Workspaces share core tools; advanced UI and dedicated editing modes incomplete. |

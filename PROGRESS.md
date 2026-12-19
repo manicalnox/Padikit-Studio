@@ -1,7 +1,7 @@
 # Progress — 1.0.0-rc2
 | Feature | Status |
 |---|---|
-| GitHub access / build setup | Verified; foundation CI run 50496452726 and RC1 run 50497749046 green |
+| GitHub access / build setup | Verified; foundation CI run 50496452726 RC1 run 50497749046 and RC2 run 50498268767 green |
 | Five shared workspaces, day/night, social/print sizes, saved personal sizes, physical layer editing | Implemented |
 | Shapes, image import (originals retained, EXIF orientation), editable text, system font choices and reusable custom fonts | Implemented in source |
 | Freehand drawing, stylus-only mode, smoothing | Implemented in source; hardware test required |
@@ -12,4 +12,4 @@
 | Reversible near-white removal, 2x/4x filtered image resampling | Implemented in source; not AI |
 | Advanced Bézier editing, boolean geometry, true-shape nesting, bleed, custom-font library, advanced typography, high-end color/export | Pending |
 | AI models, direct Cameo, MCP | Deferred |
-Next: confirm RC2 compile and tests, device import/edit/export/print-cut smoke test, signing continuity, then stable release.
+Next: RC2 APK generated and archive verified; device import/edit/export/print-cut smoke test, signing continuity, then stable release.
