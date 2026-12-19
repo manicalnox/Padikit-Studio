@@ -1,5 +1,5 @@
 # 2.2.0-beta1
-- Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Initial CI 50521512371 failed on a nested Compose constraints receiver; corrected explicit captured panel height. Retry pending.
+- Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Initial CI 50521512371 failed on a nested Compose constraints receiver; corrected explicit captured panel height. Retry build job 155888744442 (run 50521845444) passed all unit tests, lintDebug and assembleDebug. APK archive digest and APK ZIP integrity verified; ARM64 present. APK SHA-256 09f79b95d55a387a6d21c989b758d7ab6187d2ccd5239cf657f35088acc34ff6. Visual smoke job 155889444278 failed before app installation: emulator executable was not on PATH. Corrected SDK executable resolution and early process exit diagnostics; retry pending.
 - No device, S Pen, or cutter validation yet.
 
 # 2.1.0-beta1
