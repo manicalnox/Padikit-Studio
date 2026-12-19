@@ -22,6 +22,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
         }
     }
     private fun outlines(cut:CutOutline):Path=Path().apply{
+        fillType=Path.FillType.EVEN_ODD
         cut.loops.forEach{addPath(path(it,true))}
     }
     fun drawDocument(canvas:Canvas,doc:StudioDocument,pxPerMm:Double,preview:Boolean,
@@ -30,27 +31,49 @@ internal class StudioRenderer(private val assets:AssetStore) {
         canvas.save()
         canvas.clipRect(0f,0f,doc.canvas.widthMm().toFloat(),doc.canvas.heightMm().toFloat())
         for(l in doc.layers.filter{it.visible}){
-            canvas.save();canvas.translate(l.x.toFloat(),l.y.toFloat())
+            canvas.save();applyLayerTransform(canvas,l)
             l.cut?.let{canvas.drawPath(outlines(it),Paint(Paint.ANTI_ALIAS_FLAG).apply{color=l.borderArgb.toInt()})}
             drawArtwork(canvas,l,pxPerMm,preview)
             canvas.restore()
         }
         if(guides)for(l in doc.layers.filter{it.visible && it.cut!=null}){
-            canvas.save();canvas.translate(l.x.toFloat(),l.y.toFloat())
+            canvas.save();applyLayerTransform(canvas,l)
             canvas.drawPath(outlines(l.cut!!),Paint(Paint.ANTI_ALIAS_FLAG).apply{
                 color=Color.RED;style=Paint.Style.STROKE;strokeWidth=(1.4/pxPerMm).toFloat()
             });canvas.restore()
         }
         canvas.restore()
     }
+    private fun applyLayerTransform(canvas:Canvas,l:Layer){
+        canvas.translate((l.x+l.width/2).toFloat(),(l.y+l.height/2).toFloat())
+        canvas.rotate(l.rotation.toFloat())
+        canvas.scale(if(l.flipX)-1f else 1f,if(l.flipY)-1f else 1f)
+        canvas.translate((-l.width/2).toFloat(),(-l.height/2).toFloat())
+    }
+    fun localRaster(l:Layer,maxSide:Int=720):TraceRaster{
+        val sample=maxOf(l.width,l.height)/maxSide.coerceIn(160,1200)
+        val w=ceil(l.width/sample).toInt().coerceAtLeast(1);val h=ceil(l.height/sample).toInt().coerceAtLeast(1)
+        val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val pixels=IntArray(w*h)
+        val c=Canvas(bitmap);c.scale((1/sample).toFloat(),(1/sample).toFloat())
+        drawArtwork(c,l.copy(opacity=1.0),1/sample,false)
+        bitmap.getPixels(pixels,0,w,0,0,w,h)
+        return TraceRaster(bitmap,pixels,w,h,sample)
+    }
     /** Layer-local mm coordinates. Original image is never edited. */
     private fun drawArtwork(canvas:Canvas,l:Layer,pxPerMm:Double,preview:Boolean){
         val w=l.width.toFloat();val h=l.height.toFloat()
         val rect=RectF(0f,0f,w,h)
-        val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{color=l.argb.toInt()}
+        val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{color=l.argb.toInt();alpha=(alpha*l.opacity).roundToInt()}
         when(l.kind){
             ShapeKind.RECTANGLE->canvas.drawRect(rect,p)
             ShapeKind.ELLIPSE->canvas.drawOval(rect,p)
+            ShapeKind.TRIANGLE->canvas.drawPath(path(listOf(DocPoint(l.width/2,0.0),DocPoint(l.width,l.height),DocPoint(0.0,l.height)),true),p)
+            ShapeKind.STAR->canvas.drawPath(path(List(10){i->
+                val a=i*PI/5-PI/2;val r=if(i%2==0)1.0 else 0.43
+                DocPoint(l.width/2+cos(a)*l.width/2*r,l.height/2+sin(a)*l.height/2*r)
+            },true),p)
+            ShapeKind.CUT_PATH->Unit
             ShapeKind.IMAGE->{
                 val hash=requireNotNull(l.asset)
                 val bitmap=if(preview) assets.preview(hash,l.whiteThreshold)
@@ -59,7 +82,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 if(bitmap==null){
                     p.color=0xFFBBBBBB.toInt();canvas.drawRect(rect,p)
                 }else{
-                    try{p.alpha=255;canvas.drawBitmap(bitmap,null,rect,p)}
+                    try{p.alpha=(255*l.opacity).roundToInt();canvas.drawBitmap(bitmap,null,rect,p)}
                     finally{if(!preview)bitmap.recycle()}
                 }
             }
@@ -145,8 +168,8 @@ internal class StudioRenderer(private val assets:AssetStore) {
         val layers=doc.layers.filter{it.visible && it.cut!=null}
         require(layers.isNotEmpty()){"Generate a cut path first"}
         require(layers.all{l->l.cut!!.loops.flatten().all{p->
-            l.x+p.x in -1e-7..doc.canvas.widthMm()+1e-7 &&
-            l.y+p.y in -1e-7..doc.canvas.heightMm()+1e-7
+            l.localToWorld(p).let{q->q.x in -1e-7..doc.canvas.widthMm()+1e-7 &&
+            q.y in -1e-7..doc.canvas.heightMm()+1e-7}
         }}){"A cut path extends outside the sheet. Move or arrange the artwork before export."}
     }
     fun bundle(doc:StudioDocument,out:OutputStream,transparent:Boolean) {

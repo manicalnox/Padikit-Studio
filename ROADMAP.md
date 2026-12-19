@@ -1,3 +1,7 @@
+# V2.1 Creative Flow milestone
+- Implemented in source: project home and resume/new, transforms/gestures, trace studio with color/area/filters, sampled magnetic paths and detach.
+- Next gates: device acceptance, persistent signing, advanced editable Bézier/boolean tools, richer templates and multi-page layout, typography/font licenses, calibrated Cameo print-cut and nesting.
+
 # Approved development sequence (proposed roadmap 19 Dec 2026)
 - 1.0 stable: physical device/Cameo checks and persistent signing still pending.
 - 1.1 precision: sampled optional holes and straight/45-degree correction in V2 beta; Bézier and exact vector offset pending.

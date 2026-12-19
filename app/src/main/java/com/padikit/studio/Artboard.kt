@@ -4,13 +4,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,10 +34,10 @@ private data class Viewport(val left:Float,val top:Float,val w:Float,val h:Float
     fun point(x:Double,y:Double)=Offset(left+(x*scale).toFloat(),top+(y*scale).toFloat())
     fun mm(p:Offset)=DocPoint((p.x-left)/scale,(p.y-top)/scale)
     companion object{
-        fun fit(w:Float,h:Float,c:CanvasSpec):Viewport{
-            val scale=minOf(w*0.9/c.widthMm(),h*0.9/c.heightMm()).coerceAtLeast(1e-12)
+        fun fit(w:Float,h:Float,c:CanvasSpec,view:ProjectView):Viewport{
+            val scale=(minOf(w*0.9/c.widthMm(),h*0.9/c.heightMm())*view.zoom).coerceAtLeast(1e-12)
             val cw=(c.widthMm()*scale).toFloat();val ch=(c.heightMm()*scale).toFloat()
-            return Viewport((w-cw)/2,(h-ch)/2,cw,ch,scale)
+            return Viewport((w-cw)/2+view.panX*w,(h-ch)/2+view.panY*h,cw,ch,scale)
         }
     }
 }
@@ -59,10 +62,15 @@ private fun stroke(points:List<DocPoint>,smoothing:Double,straight:Boolean,snap:
 }
 @Composable
 internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRenderer,draw:Boolean,penOnly:Boolean,
-                     smoothing:Float,straight:Boolean,snap:Boolean,guides:Boolean,onSelect:(String?)->Unit,onCommit:(StudioDocument)->Unit,onStroke:(Layer)->Unit){
+                     smoothing:Float,straight:Boolean,snap:Boolean,guides:Boolean,view:ProjectView,navigate:Boolean,
+                     modifier:Modifier=Modifier,onView:(ProjectView)->Unit,onSelect:(String?)->Unit,onCommit:(StudioDocument)->Unit,onStroke:(Layer)->Unit){
     var preview by remember{mutableStateOf<StudioDocument?>(null)}
+    var draftView by remember{mutableStateOf<ProjectView?>(null)}
     val ink=remember{mutableStateListOf<DocPoint>()}
     val current by rememberUpdatedState(doc)
+    val currentView by rememberUpdatedState(view)
+    val focusedId by rememberUpdatedState(selected)
+    val changeView by rememberUpdatedState(onView)
     val select by rememberUpdatedState(onSelect)
     val commit by rememberUpdatedState(onCommit)
     val finishStroke by rememberUpdatedState(onStroke)
@@ -74,7 +82,7 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
         awaitEachGesture{
             val down=awaitFirstDown(requireUnconsumed=false)
             if(penOnly && down.type!=PointerType.Stylus)return@awaitEachGesture
-            val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),current.canvas)
+            val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),current.canvas,currentView)
             val first=v.mm(down.position)
             if(first.x !in 0.0..current.canvas.widthMm() || first.y !in 0.0..current.canvas.heightMm())return@awaitEachGesture
             ink.clear();ink.add(first);down.consume()
@@ -92,30 +100,69 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
                 stroke(ink.toList(),strength.toDouble(),lineMode,snapMode,current.canvas)?.let{finishStroke(it)}
             }finally{ink.clear()}
         }
-    }else Modifier.pointerInput(doc.canvas){
-        detectTapGestures{p->
-            val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),current.canvas)
-            val mm=v.mm(p);select(current.hit(mm.x,mm.y)?.id)
-        }
-    }.pointerInput(doc.canvas){
-        var working:StudioDocument?=null;var id:String?=null;var scale=1.0
-        detectDragGestures(onDragStart={p->
+    }else Modifier.pointerInput(doc.canvas,navigate){
+        awaitEachGesture{
+            val down=awaitFirstDown(requireUnconsumed=false)
             val start=current
-            val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),start.canvas)
-            val mm=v.mm(p);val hit=start.hit(mm.x,mm.y);select(hit?.id)
-            id=hit?.takeIf{!it.locked}?.id;scale=v.scale;working=if(id!=null)start else null
-        },onDragEnd={working?.let{commit(it)};working=null;id=null;preview=null},
-            onDragCancel={working=null;id=null;preview=null}){change,delta->
-            val before=working;val target=id
-            if(before!=null && target!=null){
-                change.consume();val next=before.move(target,delta.x/scale,delta.y/scale)
-                working=next;preview=next
-            }
+            var vState=currentView
+            val sw=size.width.toFloat().coerceAtLeast(1f);val sh=size.height.toFloat().coerceAtLeast(1f)
+            val v=Viewport.fit(sw,sh,start.canvas,vState)
+            val focused=start.layers.find{it.id==focusedId&&it.visible&&!it.locked}
+            val handle=focused?.let{it.localToWorld(DocPoint(it.width,it.height))}?.let{v.point(it.x,it.y)}
+            val rotationHandle=focused?.let{it.localToWorld(DocPoint(it.width/2,-25/v.scale))}?.let{v.point(it.x,it.y)}
+            val resize=!navigate&&handle!=null&&(down.position-handle).getDistance()<24.dp.toPx()
+            val rotate=!navigate&&rotationHandle!=null&&(down.position-rotationHandle).getDistance()<24.dp.toPx()
+            val mm=v.mm(down.position)
+            val hit=if(navigate)null else if(resize||rotate)focused else start.hit(mm.x,mm.y)
+            if(!navigate)select(hit?.id)
+            var working=start
+            var changed=false;var viewChanged=false
+            var turnBase=0.0
+            val angleCenter=hit?.let{v.point(it.x+it.width/2,it.y+it.height/2)}
+            if(angleCenter!=null)turnBase=atan2((down.position.y-angleCenter.y).toDouble(),(down.position.x-angleCenter.x).toDouble())*180/PI
+            down.consume()
+            try{
+                do{
+                    val event=awaitPointerEvent()
+                    val held=event.changes.count{it.pressed&&it.previousPressed}
+                    val pan=event.calculatePan()
+                    val zoom=if(held>1)event.calculateZoom() else 1f
+                    val rot=if(held>1)event.calculateRotation() else 0f
+                    val target=hit?.id?.let{id->working.layers.find{it.id==id&&!it.locked}}
+                    if(target!=null && !navigate){
+                        val one=event.changes.firstOrNull{it.id==down.id}
+                        val next=when{
+                            held>1->target.gesture(pan.x/v.scale,pan.y/v.scale,zoom.toDouble().coerceIn(.5,2.0),rot.toDouble())
+                            resize&&one!=null->hit!!.resizeCorner(v.mm(one.position))
+                            rotate&&one!=null&&angleCenter!=null->{
+                                val angle=atan2((one.position.y-angleCenter.y).toDouble(),(one.position.x-angleCenter.x).toDouble())*180/PI
+                                hit!!.copy(rotation=normalizedAngle(hit!!.rotation+angle-turnBase))
+                            }
+                            pan.getDistance()>0f->target.gesture(pan.x/v.scale,pan.y/v.scale,1.0,0.0)
+                            else->target
+                        }
+                        if(next!=target){working=working.setLayer(next);preview=working;changed=true}
+                    }else if(navigate||hit==null){
+                        if(pan.getDistance()>0.01f||abs(zoom-1f)>0.001f){
+                            val nextZoom=(vState.zoom*zoom).coerceIn(.5f,8f)
+                            val ratio=nextZoom/vState.zoom
+                            val center=event.calculateCentroid(useCurrent=false).let{if(it.isSpecified)it else Offset(sw/2,sh/2)}
+                            val px=(vState.panX*ratio+(center.x/sw-.5f)*(1-ratio)+pan.x/sw).coerceIn(-20f,20f)
+                            val py=(vState.panY*ratio+(center.y/sh-.5f)*(1-ratio)+pan.y/sh).coerceIn(-20f,20f)
+                            vState=vState.copy(zoom=nextZoom,panX=px,panY=py)
+                            draftView=vState;viewChanged=true
+                        }
+                    }
+                    event.changes.forEach{it.consume()}
+                }while(event.changes.any{it.pressed})
+                if(changed)commit(working)
+                if(viewChanged)changeView(vState)
+            }finally{preview=null;draftView=null}
         }
     }
-    Canvas(Modifier.fillMaxWidth().height(315.dp).background(MaterialTheme.colorScheme.surfaceVariant).then(input)){
+    Canvas(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).then(input)){
         val d=preview ?: doc
-        val v=Viewport.fit(size.width,size.height,d.canvas)
+        val v=Viewport.fit(size.width,size.height,d.canvas,draftView ?: view)
         drawRect(Color.White,Offset(v.left,v.top),Size(v.w,v.h))
         clipRect(v.left,v.top,v.left+v.w,v.top+v.h){
             drawIntoCanvas { cc->
@@ -126,13 +173,21 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
                     renderer.drawDocument(canvas,d,v.scale,preview=true,transparent=true,guides=guides)
                 }finally{canvas.restore()}
             }
-            d.layers.find{it.id==selected && it.visible}?.let{l->
-                drawRect(accent,v.point(l.x,l.y),Size((l.width*v.scale).toFloat(),(l.height*v.scale).toFloat()),style=Stroke(2.dp.toPx()))
-            }
             val displayInk=if(lineMode&&ink.size>1)Strokes.straight(ink.map{Point(it.x,it.y)},snapMode).map{DocPoint(it.x,it.y)} else ink
             if(displayInk.size>1)for(i in 1 until displayInk.size){
                 val a=displayInk[i-1];val b=displayInk[i]
                 drawLine(Color(0xFF171717),v.point(a.x,a.y),v.point(b.x,b.y),(0.6*v.scale).toFloat(),StrokeCap.Round)
+            }
+        }
+        d.layers.find{it.id==selected&&it.visible}?.let{l->
+            val corners=l.corners().map{v.point(it.x,it.y)}
+            for(i in corners.indices)drawLine(accent,corners[i],corners[(i+1)%corners.size],1.5.dp.toPx())
+            if(!l.locked&&!draw&&!navigate){
+                val last=corners[2]
+                drawCircle(Color.White,7.dp.toPx(),last);drawCircle(accent,7.dp.toPx(),last,style=Stroke(1.5.dp.toPx()))
+                val p=l.localToWorld(DocPoint(l.width/2,-25/v.scale));val handle=v.point(p.x,p.y)
+                val top=l.localToWorld(DocPoint(l.width/2,0.0));drawLine(accent,v.point(top.x,top.y),handle,1.5.dp.toPx())
+                drawCircle(Color.White,6.dp.toPx(),handle);drawCircle(accent,6.dp.toPx(),handle,style=Stroke(1.5.dp.toPx()))
             }
         }
     }

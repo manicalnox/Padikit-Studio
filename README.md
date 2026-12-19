@@ -1,3 +1,6 @@
+# Padikit Studio 2.1 Creative Flow beta
+Native Android project workspace, design, trace and physical print/cut tools. See [device acceptance checklist](docs/V2.1_TEST.md). This beta requires hardware testing.
+
 # Padikit-Studio
 Native, offline-first Android graphic design and precision sticker production suite for the Samsung S26 Ultra and Silhouette Cameo 4.
 

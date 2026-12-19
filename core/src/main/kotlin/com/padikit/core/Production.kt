@@ -9,10 +9,11 @@ data class Bounds(val left: Double,val top: Double,val right: Double,val bottom:
 fun Layer.productionBounds(): Bounds {
     val points=cut?.loops?.flatten().orEmpty()
     val extra=if(kind==ShapeKind.STROKE)strokeMm/2 else 0.0
-    return Bounds(min(-extra,points.minOfOrNull{it.x} ?: 0.0),
-        min(-extra,points.minOfOrNull{it.y} ?: 0.0),
-        max(width+extra,points.maxOfOrNull{it.x} ?: width),
-        max(height+extra,points.maxOfOrNull{it.y} ?: height))
+    val corners=listOf(DocPoint(-extra,-extra),DocPoint(width+extra,-extra),
+        DocPoint(width+extra,height+extra),DocPoint(-extra,height+extra))
+    val transformed=(points+corners).map{localToWorld(it)}
+    return Bounds(transformed.minOf{it.x}-x,transformed.minOf{it.y}-y,
+        transformed.maxOf{it.x}-x,transformed.maxOf{it.y}-y)
 }
 
 object SheetLayout {
@@ -39,7 +40,7 @@ object SheetLayout {
 object CutExport {
     private fun number(value: Double): String = java.lang.String.format(java.util.Locale.US,"%.6f",value).trimEnd('0').trimEnd('.').let{if(it=="-0")"0" else it}
     private fun polygons(d: StudioDocument) = d.layers.filter{it.visible}.flatMap{l ->
-        l.cut?.loops.orEmpty().map{loop -> loop.map{DocPoint(l.x+it.x,l.y+it.y)}}
+        l.cut?.loops.orEmpty().map{loop -> loop.map{l.localToWorld(it)}}
     }
     fun svg(d: StudioDocument): String {
         val w=number(d.canvas.widthMm());val h=number(d.canvas.heightMm())

@@ -1,3 +1,8 @@
+# Progress — 2.1.0-beta1
+- Creative Flow dashboard and editor UI; local per-project autosave, latest project resume, folders/favorites/archives, migration, templates, transforms, touch navigation and Trace Studio implemented in source.
+- Build/test verification pending. See docs/V2.1_TEST.md for acceptance checks.
+- Pending: full vector node editor, advanced typography/templates, calibrated print/cut, professional nesting, device testing, persistent signing.
+
 # Progress — 2.0.0-beta1
 - User approved proceeding to V2 after reviewing the proposed release roadmap. This is a beta branch update, not a claim that V1 stable hardware validation completed.
 - On-device custom .tflite model execution, traditional sharpen/resize, layer comparison, hole tracing and straight/snap correction implemented; CI run 50501178065 green, APK archive and binaries verified and APK provided for device testing.

@@ -1,3 +1,8 @@
+# V2.1 evolution
+- ProjectLibrary stores atomic independent project records and view state; CreativeDashboard manages browsing, migration and project creation.
+- Core Transform handles physical layer-space transforms; renderer and export share transforms.
+- Vector TraceMask and MagnetTrace are platform-independent; TraceStudio renders preview and applies sampled contours or detached raster assets.
+
 # Architecture
 - app: Kotlin/Compose Android front end and Android-specific storage/rendering/input adapters.
 - core: pure JVM document model, presets, layer geometry in mm, bounded undo/redo, basic sheet packing, cut exports and PNG density metadata.

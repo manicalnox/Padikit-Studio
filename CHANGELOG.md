@@ -1,3 +1,9 @@
+# 2.1.0-beta1 — Creative Flow
+- Added project dashboard with persistent separate documents, browse/search/favorite/folder/archive/duplicate and new-size presets.
+- Added rotate/flip/opacity/aspect lock, two-finger transforms, canvas pan/zoom and rotated SVG/DXF geometry.
+- Added sampled trace studio: live mask, box, alpha/tone/color, tolerance, connected color, filters, resolution, outer/all contours, detach, magnetic anchors, compound separation and simplification.
+- Document schema 3 remains backwards-readable from older project schemas.
+
 # Changelog
 ## 2.0.0-beta1 — 2026-12-19
 - Local imported LiteRT FLOAT32 RGB super-resolution model execution, overlapped tiles, edge alpha handling and progress. No bundled trained models.

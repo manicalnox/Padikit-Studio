@@ -22,20 +22,21 @@ internal object DocumentCodec {
                 .put("font",l.font ?: JSONObject.NULL).put("points",points(l.points))
                 .put("strokeMm",l.strokeMm).put("borderArgb",l.borderArgb)
                 .put("systemFont",l.systemFont).put("whiteThreshold",l.whiteThreshold)
+                .put("rotation",l.rotation).put("flipX",l.flipX).put("flipY",l.flipY).put("opacity",l.opacity).put("aspectLocked",l.aspectLocked)
             l.cut?.let{c ->
                 json.put("cut",JSONObject().put("offset",c.offsetMm).put("sample",c.sampleMm)
                     .put("loops",JSONArray().apply{c.loops.forEach{put(points(it))}}))
             }
             layers.put(json)
         }
-        return JSONObject().put("schema",2)
+        return JSONObject().put("schema",3)
             .put("canvas",JSONObject().put("width",canvas.width).put("height",canvas.height)
                 .put("unit",canvas.unit.name).put("dpi",canvas.dpi))
             .put("layers",layers).toString()
     }
     fun decode(raw:String):StudioDocument {
         val root=JSONObject(raw)
-        require(root.getInt("schema") in 1..2){"Unsupported project version"}
+        require(root.getInt("schema") in 1..3){"Unsupported project version"}
         val c=root.getJSONObject("canvas")
         val canvas=CanvasSpec(c.getDouble("width"),c.getDouble("height"),
             UnitOfMeasure.valueOf(c.getString("unit")),c.getInt("dpi"))
@@ -54,7 +55,9 @@ internal object DocumentCodec {
                 text=l.optString("text",""),font=if(l.isNull("font"))null else l.getString("font"),
                 points=l.optJSONArray("points")?.let{readPoints(it)} ?: emptyList(),
                 strokeMm=l.optDouble("strokeMm",0.6),cut=cut,borderArgb=l.optLong("borderArgb",0xFFFFFFFFL),
-                systemFont=l.optString("systemFont","sans-serif"),whiteThreshold=l.optInt("whiteThreshold",0))
+                systemFont=l.optString("systemFont","sans-serif"),whiteThreshold=l.optInt("whiteThreshold",0),
+                rotation=l.optDouble("rotation",0.0),flipX=l.optBoolean("flipX"),flipY=l.optBoolean("flipY"),
+                opacity=l.optDouble("opacity",1.0),aspectLocked=l.optBoolean("aspectLocked",true))
         })
     }
 }

@@ -99,7 +99,8 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
                     }
                 }
             Row(Modifier.horizontalScroll(rememberScrollState())){
-                Button(onClick={onDialog("offset")},enabled=!layer.locked){Text(if(layer.cut==null)"Offset / trace" else "Re-trace")}
+                Button(onClick={onDialog("trace")},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH){Text("Trace studio")}
+                TextButton(onClick={onDialog("offset")},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH){Text("Quick offset")}
                 TextButton(onClick={onDialog("manualCut")},enabled=!layer.locked){Text("Draw cut")}
                 if(layer.cut!=null){
                     TextButton(onClick={onChange(layer.copy(cut=null))},enabled=!layer.locked){Text("Remove cut")}
@@ -114,7 +115,9 @@ internal fun GeometryDialog(layer:Layer,onDismiss:()->Unit,onApply:(Layer)->Unit
     var name by remember{mutableStateOf(layer.name)}
     var x by remember{mutableStateOf(layer.x.toString())};var y by remember{mutableStateOf(layer.y.toString())}
     var w by remember{mutableStateOf(layer.width.toString())};var h by remember{mutableStateOf(layer.height.toString())}
-    var lock by remember{mutableStateOf(layer.kind==ShapeKind.IMAGE)}
+    var lock by remember{mutableStateOf(layer.aspectLocked)}
+    var angle by remember{mutableStateOf(layer.rotation.toString())}
+    var opacity by remember{mutableFloatStateOf(layer.opacity.toFloat())}
     var strokeWidth by remember{mutableStateOf(layer.strokeMm.toString())}
     var error by remember{mutableStateOf(false)}
     val aspect=layer.width/layer.height
@@ -128,6 +131,8 @@ internal fun GeometryDialog(layer:Layer,onDismiss:()->Unit,onApply:(Layer)->Unit
             OutlinedTextField(w,{w=it;if(lock)it.toDoubleOrNull()?.let{v->h=(v/aspect).toString()}},label={Text("Width")},singleLine=true)
             OutlinedTextField(h,{h=it;if(lock)it.toDoubleOrNull()?.let{v->w=(v*aspect).toString()}},label={Text("Height")},singleLine=true)
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(lock,{lock=it});Text("Lock aspect ratio")}
+            OutlinedTextField(angle,{angle=it},label={Text("Rotation (degrees)")},singleLine=true)
+            Text("Opacity ${(opacity*100).roundToInt()}%");Slider(opacity,{opacity=it})
             if(layer.kind==ShapeKind.STROKE)OutlinedTextField(strokeWidth,{strokeWidth=it},label={Text("Line width (mm)")},singleLine=true)
             if(layer.cut!=null)Text("Resizing clears the previous cut path; generate a new offset afterwards.",style=MaterialTheme.typography.bodySmall)
             if(error)Text("Enter valid geometry.",color=MaterialTheme.colorScheme.error)
@@ -135,7 +140,7 @@ internal fun GeometryDialog(layer:Layer,onDismiss:()->Unit,onApply:(Layer)->Unit
     },confirmButton={TextButton(onClick={
         runCatching{
             val nw=w.toDouble();val nh=h.toDouble();val sw=strokeWidth.toDouble()
-            layer.copy(name=name.trim(),x=x.toDouble(),y=y.toDouble(),width=nw,height=nh,strokeMm=sw,
+            layer.copy(name=name.trim(),x=x.toDouble(),y=y.toDouble(),width=nw,height=nh,strokeMm=sw,rotation=normalizedAngle(angle.toDouble()),opacity=opacity.toDouble(),aspectLocked=lock,
                 cut=layer.cut.takeIf{nw==layer.width&&nh==layer.height&&sw==layer.strokeMm})
         }.onSuccess(onApply).onFailure{error=true}
     }){Text("Apply")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})

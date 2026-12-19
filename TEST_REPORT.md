@@ -1,3 +1,7 @@
+# 2.1.0-beta1
+- New regression tests: transformed hit/bounds/gesture geometry, schema 3 compatibility, project persistence codec, trace masks and magnetic connections.
+- CI pending; device and Cameo tests not run.
+
 # V2.0.0-beta1 test record
 - Initial V2 CI run 50500698517 failed during Gradle root configuration due to HTTP 429 from Maven Central; no compilation result. Added Google-hosted Central mirror and enabled develop Gradle cache writes for retry.
 - Retry CI run 50501178065 passed :core:test, :engines:vector:test, :app:testDebugUnitTest, :app:lintDebug and :app:assembleDebug. Build source e0cef942538b71accb9c31e528875036c08e50f6. New model tensor/tile/alpha, hole and line-snap tests included. No runtime inference test.

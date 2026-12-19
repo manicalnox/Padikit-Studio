@@ -10,7 +10,7 @@ private fun CanvasSpec.toMm(value: Double): Double = when (unit) {
     UnitOfMeasure.PX -> value * 25.4 / dpi
 }
 
-enum class ShapeKind { RECTANGLE, ELLIPSE, IMAGE, TEXT, STROKE }
+enum class ShapeKind { RECTANGLE, ELLIPSE, TRIANGLE, STAR, IMAGE, TEXT, STROKE, CUT_PATH }
 data class DocPoint(val x: Double, val y: Double) {
     init { require(x.isFinite() && y.isFinite()) }
 }
@@ -41,7 +41,12 @@ data class Layer(
     val cut: CutOutline? = null,
     val borderArgb: Long = 0xFFFFFFFF,
     val systemFont: String = "sans-serif",
-    val whiteThreshold: Int = 0
+    val whiteThreshold: Int = 0,
+    val rotation: Double = 0.0,
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
+    val opacity: Double = 1.0,
+    val aspectLocked: Boolean = true
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank())
@@ -50,6 +55,7 @@ data class Layer(
         require(argb in 0..0xFFFFFFFFL && borderArgb in 0..0xFFFFFFFFL)
         require(strokeMm.isFinite() && strokeMm > 0)
         require(systemFont.isNotBlank() && whiteThreshold in 0..255)
+        require(rotation.isFinite() && opacity.isFinite() && opacity in 0.0..1.0)
         val hash = Regex("[a-f0-9]{64}")
         require(asset == null || hash.matches(asset))
         require(font == null || hash.matches(font))
@@ -57,10 +63,12 @@ data class Layer(
         require(kind != ShapeKind.STROKE || points.size >= 2)
     }
     fun contains(px: Double, py: Double): Boolean {
-        if (!visible || px < x || py < y || px > x + width || py > y + height) return false
+        if (!visible) return false
+        val local=worldToLocal(DocPoint(px,py))
+        if(local.x < -1e-8 || local.y < -1e-8 || local.x > width+1e-8 || local.y > height+1e-8)return false
         if (kind != ShapeKind.ELLIPSE) return true
-        val dx = (px - x) / width * 2 - 1
-        val dy = (py - y) / height * 2 - 1
+        val dx = local.x / width * 2 - 1
+        val dy = local.y / height * 2 - 1
         return dx * dx + dy * dy <= 1
     }
 }

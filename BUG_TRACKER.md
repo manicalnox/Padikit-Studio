@@ -1,3 +1,8 @@
+# 2.1 beta acceptance
+- Open: device gestures, project migration and persistence, memory on large documents, actual Cameo physical alignment.
+- Trace filters and magnet are sampled approximations; exact vector editing remains a future gate.
+- Debug signing continuity is not guaranteed; back up projects before replacing installations.
+
 # Bugs and blockers
 | ID | Priority | Status | Description |
 |---|---|---|---|

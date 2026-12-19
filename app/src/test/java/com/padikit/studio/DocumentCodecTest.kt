@@ -8,7 +8,7 @@ class DocumentCodecTest {
     @Test fun roundTripPreservesLayersAndDimensions() {
         val cut=CutOutline(2.0,0.12,listOf(listOf(DocPoint(-2.0,-2.0),DocPoint(18.0,-2.0),DocPoint(18.0,26.0))))
         val doc=StudioDocument(CanvasSpec(86.0,54.0,UnitOfMeasure.MM,600), listOf(
-            Layer("abc","Sticker",ShapeKind.ELLIPSE,2.5,-1.0,16.0,24.0,0x80FFDE59,false,true,cut=cut),
+            Layer("abc","Sticker",ShapeKind.ELLIPSE,2.5,-1.0,16.0,24.0,0x80FFDE59,false,true,cut=cut,rotation=123.0,flipX=true,opacity=0.5,aspectLocked=false),
             Layer("abc2","Imported",ShapeKind.IMAGE,0.0,0.0,16.0,24.0,asset="a".repeat(64)),
             Layer("abc3","Text",ShapeKind.TEXT,0.0,0.0,10.0,10.0,text="Hello",font="b".repeat(64)),
             Layer("abc4","Stroke",ShapeKind.STROKE,2.0,2.0,3.0,3.0,points=listOf(DocPoint(0.0,0.0),DocPoint(1.0,1.0)))))
