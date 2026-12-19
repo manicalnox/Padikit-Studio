@@ -1,5 +1,5 @@
 # 2.2 visual acceptance
-- B visual mismatch addressed in native source, pending visual smoke and user review.
+- B visual mismatch addressed in native source; build passed but native screenshots/visual verification pending user or manual emulator review. CI emulator setup blocked by missing executable PATH then unrecognized AVD; explicit AVD path fix not yet validated.
 - Debug signing and physical Cameo/S Pen validation remain open. Existing data schema unchanged.
 
 # 2.1 beta acceptance

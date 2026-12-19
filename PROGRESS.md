@@ -1,6 +1,6 @@
 # Progress — 2.2.0-beta1
 - User requested the actual Creative Flow B visual direction; rebuilt Compose dashboard/editor using the existing browser prototype as reference. Mode-specific trays, bottom navigation, responsive wide layout and contextual panel.
-- Core regression checks and native emulator screenshot workflow added; build passed in CI 50521845444; visual smoke pending. Debug APK delivered. Physical device and cutter checks remain pending.
+- Core regression checks and native emulator screenshot workflow added; build passed in CI 50521845444; debug APK delivered. Both emulator attempts were blocked during setup before app launch; native visual test remains open (manual workflow). Physical device and cutter checks remain pending.
 
 # Progress — 2.1.0-beta1
 - Creative Flow dashboard and editor UI; local per-project autosave, latest project resume, folders/favorites/archives, migration, templates, transforms, touch navigation and Trace Studio implemented in source.

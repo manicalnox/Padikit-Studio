@@ -39,7 +39,7 @@ jobs:
           path: '**/build/reports/'
           if-no-files-found: warn
   visual-smoke:
-    if: github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -62,10 +62,14 @@ jobs:
           set -eu
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
-          echo no | avdmanager create avd -n creative-flow -k 'system-images;android-35;google_apis;x86_64' --force
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/padikit-avd"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/padikit-android"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | avdmanager create avd -n creative-flow -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/creative-flow.avd" --force
           emulator_bin="$ANDROID_HOME/emulator/emulator"
           if [ ! -x "$emulator_bin" ]; then sdkmanager emulator; fi
           test -x "$emulator_bin"
+          "$emulator_bin" -list-avds | grep -Fx creative-flow
           nohup "$emulator_bin" -avd creative-flow -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > emulator.log 2>&1 &
           emulator_pid=$!
           for i in $(seq 1 60); do
