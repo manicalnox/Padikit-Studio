@@ -1,4 +1,8 @@
 # Changelog
+## 1.0.0-rc1 — 2026-12-19
+- Shared artwork, text, fonts, freehand drawing, contour tracing, cut path exports, sheet copy arrangement, project archives, and resampling.
+- Baseline CI verified; RC compilation, device and cutter testing pending.
+
 ## 0.0.2 — 2026-12-19
 - Set up Android SDK in CI and specify required packages to avoid obsolete tools package.
 - Added physical-unit shape document, layer controls, selection and dragging, exact geometry, undo/redo, versioned workspace autosave and tests.

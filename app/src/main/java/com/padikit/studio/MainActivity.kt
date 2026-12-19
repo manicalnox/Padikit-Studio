@@ -1,259 +1,300 @@
 package com.padikit.studio
 
+import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import android.util.AtomicFile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.padikit.core.*
+import java.io.File
+import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.*
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
-        val prior = runCatching {
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState);enableEdgeToEdge()
+        val prefs=getSharedPreferences("workspace",MODE_PRIVATE)
+        val initial=runCatching{
             CanvasSpec(prefs.getString("width","86")!!.toDouble(),prefs.getString("height","54")!!.toDouble(),
                 UnitOfMeasure.valueOf(prefs.getString("unit","MM")!!),prefs.getInt("dpi",300))
         }.getOrDefault(CanvasSpec(86.0,54.0,UnitOfMeasure.MM))
-        val raw = prefs.getString("document",null)
-        val restored = raw?.let { runCatching { DocumentCodec.decode(it) }.getOrNull() }
-        val warning=if(raw!=null && restored==null){
-            prefs.edit().putString("document-recovery",raw).apply()
-            "Saved workspace could not open. Recovery copy retained."
-        } else null
+        val file=AtomicFile(File(filesDir,"active-workspace.json"))
+        val raw=runCatching{file.readFully().toString(Charsets.UTF_8)}.getOrNull() ?: prefs.getString("document",null)
+        val document=raw?.let{runCatching{DocumentCodec.decode(it)}.getOrNull()}
+        val warning=if(raw!=null && document==null){
+            runCatching{File(filesDir,"recovery-${System.currentTimeMillis()}.json").writeText(raw)}
+            "Workspace could not open. Check restored project files."
+        }else null
         val mode=runCatching{Workspace.valueOf(prefs.getString("mode","HYBRID")!!)}.getOrDefault(Workspace.HYBRID)
-        setContent {
-            StudioHome(restored ?: StudioDocument(prior),mode,prefs.getBoolean("dark",false),warning) { doc,m,d ->
-                prefs.edit().putString("document",DocumentCodec.encode(doc))
-                    .putString("mode",m.name).putBoolean("dark",d).apply()
+        val store=AssetStore(applicationContext)
+        val renderer=StudioRenderer(store)
+        setContent{
+            StudioHome(document ?: StudioDocument(initial),mode,prefs.getBoolean("dark",false),warning,store,renderer){doc,m,d->
+                // Only the current document survives restart; undo/redo is session-local.
+                val bytes=DocumentCodec.encode(doc).toByteArray()
+                val stream=file.startWrite()
+                try{stream.write(bytes);file.finishWrite(stream)}catch(t:Throwable){file.failWrite(stream);throw t}
+                prefs.edit().putString("mode",m.name).putBoolean("dark",d).apply()
             }
         }
     }
 }
-
+private enum class Output(val ext:String,val mime:String,val title:String){
+    PNG("png","image/png","PNG artwork"),PDF("pdf","application/pdf","PDF print"),
+    SVG("svg","image/svg+xml","SVG cut paths"),DXF("dxf","application/dxf","DXF cut paths"),
+    BUNDLE("zip","application/zip","Print + cut ZIP"),PROJECT("padikit","application/zip","Editable project"),
+    UPSCALE("png","image/png","Resampled image")
+}
 @Composable
-private fun StudioHome(initial: StudioDocument, initialWorkspace: Workspace, initialDark: Boolean,
-                       warning: String?, persist: (StudioDocument,Workspace,Boolean)->Unit) {
-    var history by remember { mutableStateOf(EditorHistory(initial)) }
-    var mode by remember { mutableStateOf(initialWorkspace) }
-    var dark by remember { mutableStateOf(initialDark) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var showSize by remember { mutableStateOf(false) }
-    var editLayer by remember { mutableStateOf(false) }
+private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:Boolean,
+                       warning:String?,assets:AssetStore,renderer:StudioRenderer,persist:(StudioDocument,Workspace,Boolean)->Unit){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var history by remember{mutableStateOf(EditorHistory(initial))}
+    var mode by remember{mutableStateOf(initialMode)}
+    var dark by remember{mutableStateOf(initialDark)}
+    var selected by remember{mutableStateOf<String?>(null)}
+    var draw by remember{mutableStateOf(false)}
+    var penOnly by remember{mutableStateOf(false)}
+    var smoothing by remember{mutableStateOf(0.65f)}
+    var guides by remember{mutableStateOf(true)}
+    var showSize by remember{mutableStateOf(false)}
+    var dialog by remember{mutableStateOf("")}
+    var message by remember{mutableStateOf(warning ?: "")}
+    var busy by remember{mutableStateOf("")}
+    var transparent by rememberSaveable{mutableStateOf(true)}
+    var pendingOutput by rememberSaveable{mutableStateOf(Output.PNG.name)}
+    var upscaleFactor by rememberSaveable{mutableStateOf(2)}
     val doc=history.current
-    val layer=doc.layers.find { it.id==selected }
-    fun apply(next: EditorHistory) { history=next;persist(next.current,mode,dark) }
-    fun commit(next: StudioDocument)=apply(history.record(next))
-    fun add(kind: ShapeKind) {
-        val w=doc.canvas.widthMm()*0.42;val h=doc.canvas.heightMm()*0.42
-        val id=UUID.randomUUID().toString()
-        commit(doc.add(Layer(id,if(kind==ShapeKind.ELLIPSE)"Ellipse" else "Rectangle",kind,
-            (doc.canvas.widthMm()-w)/2,(doc.canvas.heightMm()-h)/2,w,h)))
-        selected=id
+    val layer=doc.layers.find{it.id==selected}
+    fun save(next:StudioDocument){runCatching{persist(next,mode,dark)}.onFailure{message="Autosave failed: ${it.message}"}}
+    fun apply(next:EditorHistory){history=next;save(next.current)}
+    fun commit(next:StudioDocument)=apply(history.record(next))
+    fun addLayer(l:Layer){commit(history.current.add(l));selected=l.id;draw=false}
+    fun color(l:Layer,c:Long){commit(doc.setLayer(l.copy(argb=c,cut=null)))}
+    fun shape(kind:ShapeKind,text:String=""):Layer{
+        val c=history.current.canvas
+        val w=c.widthMm()*0.48;val h=c.heightMm()*(if(kind==ShapeKind.TEXT)0.20 else 0.42)
+        return Layer(UUID.randomUUID().toString(),when(kind){ShapeKind.TEXT->"Text";ShapeKind.ELLIPSE->"Ellipse";else->"Rectangle"},
+            kind,(c.widthMm()-w)/2,(c.heightMm()-h)/2,w,h,
+            argb=if(kind==ShapeKind.TEXT)0xFF171717 else 0xFFFFDE59,text=text)
     }
-    MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFFFFDE59),onPrimary=Color.Black)
-        else lightColorScheme(primary=Color(0xFF6351A3))) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text("Padikit Studio",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
-                    TextButton(onClick={dark=!dark;persist(doc,mode,dark)}){Text(if(dark)"Day" else "Night")}
-                }
-                warning?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-                Selector("Workspace",mode,Workspace.entries,{it.label}){mode=it;persist(doc,mode,dark)}
-                val spec=doc.canvas; val (pw,ph)=spec.pixelSize()
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){
-                        Text("${spec.width} × ${spec.height} ${spec.unit.label}",style=MaterialTheme.typography.titleMedium)
-                        Text("$pw × $ph px · ${spec.dpi} DPI",style=MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(onClick={showSize=!showSize}){Text(if(showSize)"Hide size" else "Size")}
-                }
-                if(showSize) CanvasSettings(spec){commit(doc.copy(canvas=it));showSize=false}
-                Artboard(doc,selected,{selected=it},{commit(it)})
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    Button(onClick={add(ShapeKind.RECTANGLE)},modifier=Modifier.weight(1f)){Text("+ Rectangle")}
-                    Button(onClick={add(ShapeKind.ELLIPSE)},modifier=Modifier.weight(1f)){Text("+ Ellipse")}
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    OutlinedButton(onClick={apply(history.undo())},enabled=history.past.isNotEmpty(),modifier=Modifier.weight(1f)){Text("Undo")}
-                    OutlinedButton(onClick={apply(history.redo())},enabled=history.future.isNotEmpty(),modifier=Modifier.weight(1f)){Text("Redo")}
-                }
-                if(layer!=null){
-                    Text(layer.name,style=MaterialTheme.typography.titleMedium)
-                    Row{
-                        TextButton(onClick={editLayer=true},enabled=!layer.locked){Text("Geometry")}
-                        TextButton(onClick={commit(doc.setLayer(layer.copy(visible=!layer.visible)))}){Text(if(layer.visible)"Hide" else "Show")}
-                        TextButton(onClick={commit(doc.setLayer(layer.copy(locked=!layer.locked)))}){Text(if(layer.locked)"Unlock" else "Lock")}
-                    }
-                    Row{
-                        TextButton(onClick={commit(doc.reorder(layer.id,1))},enabled=!layer.locked){Text("Raise")}
-                        TextButton(onClick={commit(doc.reorder(layer.id,-1))},enabled=!layer.locked){Text("Lower")}
-                        TextButton(onClick={commit(doc.delete(layer.id));selected=null},enabled=!layer.locked){Text("Delete")}
-                    }
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        listOf(0xFF171717,0xFFFFDE59,0xFFEF5D7F,0xFF6BA9E8,0xFF72B899).forEach{color->
-                            OutlinedButton(onClick={commit(doc.setLayer(layer.copy(argb=color)))},enabled=!layer.locked,
-                                modifier=Modifier.size(42.dp),contentPadding=PaddingValues(5.dp)){
-                                Box(Modifier.fillMaxSize().background(Color(color.toInt())))
+    fun <T> task(label:String,work:()->T,onDone:(T)->Unit){
+        if(busy.isNotEmpty())return
+        busy=label;message=""
+        scope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){work()}
+                onDone(result)
+            }catch(t:Exception){message=t.message ?: "Operation failed"}
+            catch(t:OutOfMemoryError){message="Insufficient memory for this operation. Reduce the resolution."}
+            finally{busy=""}
+        }
+    }
+    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)task("Importing original image",{
+            val hash=assets.import(uri);val size=assets.imageSize(hash);assets.preview(hash)
+            Triple(hash,size,assets.name(uri))
+        }){(hash,size,name)->
+            val c=history.current.canvas
+            val scale=min(c.widthMm()*0.75/size.first,c.heightMm()*0.75/size.second)
+            val w=size.first*scale;val h=size.second*scale
+            addLayer(Layer(UUID.randomUUID().toString(),name,ShapeKind.IMAGE,(c.widthMm()-w)/2,(c.heightMm()-h)/2,w,h,asset=hash))
+        }
+    }
+    val fontPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val l=layer
+        if(uri!=null && l?.kind==ShapeKind.TEXT && !l.locked)task("Importing font",{
+            val hash=assets.import(uri);assets.typeface(hash);hash
+        }){hash->commit(history.current.setLayer(l.copy(font=hash,cut=null)));message="Font imported"}
+    }
+    val projectPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)task("Opening project",{
+            context.contentResolver.openInputStream(uri)?.use{assets.readProject(it)} ?: throw IOException("Cannot open project")
+        }){opened->commit(opened);selected=null;draw=false;message="Project opened"}
+    }
+    val savePicker=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        val uri=result.data?.data
+        if(result.resultCode==android.app.Activity.RESULT_OK && uri!=null){
+            val format=Output.valueOf(pendingOutput)
+            val snapshot=history.current
+            val image=layer
+            task("Exporting ${format.title}",{
+                val temp=File.createTempFile("export-",".tmp",context.cacheDir)
+                try{
+                    temp.outputStream().buffered().use{out->
+                        when(format){
+                            Output.PNG->renderer.png(snapshot,out,transparent)
+                            Output.PDF->renderer.pdf(snapshot,out)
+                            Output.SVG->{renderer.validateCuts(snapshot);out.write(CutExport.svg(snapshot).toByteArray())}
+                            Output.DXF->{renderer.validateCuts(snapshot);out.write(CutExport.dxf(snapshot).toByteArray())}
+                            Output.PROJECT->assets.writeProject(snapshot,out)
+                            Output.BUNDLE->renderer.bundle(snapshot,out,transparent)
+                            Output.UPSCALE->{
+                                val hash=requireNotNull(image?.asset){"Select an image first"}
+                                val (w,h)=assets.imageSize(hash)
+                                val target=CanvasSpec(w.toDouble()*upscaleFactor,h.toDouble()*upscaleFactor,UnitOfMeasure.PX,300)
+                                val full=StudioDocument(target,listOf(image.copy(x=0.0,y=0.0,width=target.widthMm(),height=target.heightMm(),cut=null,visible=true)))
+                                renderer.png(full,out,true)
                             }
                         }
                     }
-                    if(editLayer) GeometryDialog(layer,{editLayer=false}){commit(doc.setLayer(it));editLayer=false}
+                    context.contentResolver.openOutputStream(uri,"wt")?.use{out->temp.inputStream().use{it.copyTo(out)}}
+                        ?: throw IOException("Cannot write selected destination")
+                }finally{temp.delete()}
+            }){message="${format.title} exported"}
+        }
+    }
+    fun export(format:Output){
+        pendingOutput=format.name
+        val name=if(format==Output.PROJECT)"Padikit-project" else if(format==Output.UPSCALE)"Padikit-${upscaleFactor}x" else "Padikit-${format.name.lowercase()}"
+        savePicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+            addCategory(Intent.CATEGORY_OPENABLE);type=format.mime;putExtra(Intent.EXTRA_TITLE,"$name.${format.ext}")
+        })
+    }
+    MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFFFFDE59),onPrimary=Color.Black)
+        else lightColorScheme(primary=Color(0xFF6351A3))){
+        Surface(Modifier.fillMaxSize()){
+            Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Padikit Studio",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
+                    TextButton(onClick={dark=!dark;save(doc)}){Text(if(dark)"Day" else "Night")}
+                    Button(onClick={dialog="export"}){Text("Export")}
+                }
+                Selector("Workspace",mode,Workspace.entries,{it.label}){mode=it;draw=false;save(doc)}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    val (pw,ph)=doc.canvas.pixelSize()
+                    Column(Modifier.weight(1f)){
+                        Text("${doc.canvas.width} × ${doc.canvas.height} ${doc.canvas.unit.label}",style=MaterialTheme.typography.titleMedium)
+                        Text("$pw × $ph px · ${doc.canvas.dpi} DPI",style=MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick={showSize=!showSize}){Text("Size")}
+                    TextButton(onClick={dialog="project"}){Text("Project")}
+                }
+                if(showSize)CanvasSettings(doc.canvas){commit(doc.copy(canvas=it));showSize=false}
+                Artboard(doc,selected,renderer,draw,penOnly,smoothing,guides,{selected=it},{commit(it)},{addLayer(it);draw=true})
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    if(mode!=Workspace.PRODUCTION){
+                        OutlinedButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image")}
+                        if(mode!=Workspace.ENHANCE){
+                            OutlinedButton(onClick={dialog="addText"}){Text("+ Text")}
+                            OutlinedButton(onClick={addLayer(shape(ShapeKind.RECTANGLE))}){Text("+ Rect")}
+                            OutlinedButton(onClick={addLayer(shape(ShapeKind.ELLIPSE))}){Text("+ Oval")}
+                        }
+                    }
+                    if(mode==Workspace.HYBRID || mode==Workspace.STUDIO){
+                        Button(onClick={draw=!draw}){Text(if(draw)"Select" else "Draw")}
+                    }
+                    if(mode==Workspace.PRODUCTION || mode==Workspace.HYBRID)
+                        OutlinedButton(onClick={dialog="sheet"},enabled=layer!=null){Text("Arrange")}
+                    if(mode==Workspace.ENHANCE){
+                        OutlinedButton(onClick={dialog="upscale"},enabled=layer?.kind==ShapeKind.IMAGE){Text("2× / 4× upscale")}
+                    }
+                }
+                if(draw){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(penOnly,{penOnly=it});Text("Stylus only")
+                        Text("Smooth ${(smoothing*100).roundToInt()}%",Modifier.padding(start=10.dp))
+                    }
+                    Slider(smoothing,{smoothing=it},valueRange=0f..1f)
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                    OutlinedButton(onClick={apply(history.undo())},enabled=history.past.isNotEmpty(),modifier=Modifier.weight(1f)){Text("Undo")}
+                    OutlinedButton(onClick={apply(history.redo())},enabled=history.future.isNotEmpty(),modifier=Modifier.weight(1f)){Text("Redo")}
+                    TextButton(onClick={guides=!guides}){Text(if(guides)"Hide cut" else "Show cut")}
+                }
+                if(layer!=null){
+                    LayerTools(layer,doc,{commit(doc.setLayer(it))},{commit(doc.reorder(layer.id,it))},
+                        {commit(doc.delete(layer.id));selected=null},
+                        {dialog=it},
+                        {fontPicker.launch(arrayOf("*/*"))},
+                        {val copy=layer.copy(id=UUID.randomUUID().toString(),name="${layer.name} copy",x=layer.x+2,y=layer.y+2,locked=false);addLayer(copy)})
                 }
                 Text("Layers · ${doc.layers.size}",style=MaterialTheme.typography.titleMedium)
-                if(doc.layers.isEmpty()) Text("Add a shape to start.")
-                doc.layers.asReversed().forEach { item ->
-                    Surface(Modifier.fillMaxWidth().clickable{selected=item.id},
-                        color=if(item.id==selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        shape=MaterialTheme.shapes.medium){
-                        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.size(20.dp).background(Color(item.argb.toInt())))
-                            Spacer(Modifier.width(10.dp));Text(item.name,Modifier.weight(1f))
-                            Text(listOfNotNull(if(item.visible)null else "Hidden",if(item.locked)"Locked" else null).joinToString(" · "))
+                if(doc.layers.isEmpty())Text("Import an image or add shapes to start.",style=MaterialTheme.typography.bodySmall)
+                else LazyColumn(Modifier.heightIn(max=220.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    items(doc.layers.asReversed(),key={it.id}){item->
+                        Surface(Modifier.fillMaxWidth().clickable{selected=item.id;draw=false},
+                            color=if(item.id==selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape=MaterialTheme.shapes.medium){
+                            Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                Box(Modifier.size(17.dp).background(Color(item.argb.toInt())))
+                                Spacer(Modifier.width(8.dp));Text(item.name,Modifier.weight(1f),maxLines=1)
+                                Text(listOfNotNull(if(item.visible)null else "Hidden",if(item.locked)"Locked" else null,
+                                    if(item.cut!=null)"Cut" else null).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
-                Text("Workspace autosaves locally. All modes currently share the basic editor.",
-                    style=MaterialTheme.typography.bodySmall)
+                if(message.isNotEmpty())Text(message,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.primary)
             }
         }
-    }
-}
-
-private data class Viewport(val left: Float,val top: Float,val w: Float,val h: Float,val scale: Double){
-    fun point(x: Double,y: Double)=Offset(left+(x*scale).toFloat(),top+(y*scale).toFloat())
-    fun mmX(x: Float)=(x-left)/scale
-    fun mmY(y: Float)=(y-top)/scale
-    companion object {
-        fun fit(w: Float,h: Float,c: CanvasSpec): Viewport {
-            val scale=minOf(w*0.9/c.widthMm(),h*0.9/c.heightMm()).coerceAtLeast(1e-12)
-            val cw=(c.widthMm()*scale).toFloat();val ch=(c.heightMm()*scale).toFloat()
-            return Viewport((w-cw)/2,(h-ch)/2,cw,ch,scale)
-        }
-    }
-}
-@Composable
-private fun Artboard(doc: StudioDocument,selected: String?,onSelect:(String?)->Unit,onCommit:(StudioDocument)->Unit){
-    var preview by remember{mutableStateOf<StudioDocument?>(null)}
-    val current by rememberUpdatedState(doc)
-    val select by rememberUpdatedState(onSelect)
-    val commit by rememberUpdatedState(onCommit)
-    val accent=MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxWidth().height(300.dp).background(MaterialTheme.colorScheme.surfaceVariant)
-        .pointerInput(doc.canvas){
-            detectTapGestures{p->
-                val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),current.canvas)
-                select(current.hit(v.mmX(p.x),v.mmY(p.y))?.id)
-            }
-        }.pointerInput(doc.canvas){
-            var working:StudioDocument?=null;var id:String?=null;var scale=1.0
-            detectDragGestures(onDragStart={p->
-                val start=current
-                val v=Viewport.fit(size.width.toFloat(),size.height.toFloat(),start.canvas)
-                val hit=start.hit(v.mmX(p.x),v.mmY(p.y))
-                select(hit?.id);id=hit?.takeIf{!it.locked}?.id;scale=v.scale
-                working=if(id!=null) start else null
-            },onDragEnd={working?.let{commit(it)};working=null;id=null;preview=null},
-                onDragCancel={working=null;id=null;preview=null}){change,delta->
-                val before=working;val target=id
-                if(before!=null && target!=null){
-                    change.consume()
-                    val next=before.move(target,delta.x/scale,delta.y/scale)
-                    working=next;preview=next
+        val close={dialog=""}
+        when(dialog){
+            "addText"->TextEditor("",close){addLayer(shape(ShapeKind.TEXT,it));close()}
+            "editText"->layer?.let{l->TextEditor(l.text,close){commit(doc.setLayer(l.copy(text=it,cut=null)));close()}}
+            "geometry"->layer?.let{l->GeometryDialog(l,close){commit(doc.setLayer(it));close()}}
+            "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold->
+                close();task("Tracing sticker outline",{renderer.trace(l,offset,threshold)}){cut->
+                    commit(history.current.setLayer(l.copy(cut=cut)))
+                    message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
                 }
-            }
-        }){
-        val d=preview ?: doc
-        val v=Viewport.fit(size.width,size.height,d.canvas)
-        drawRect(Color.White,Offset(v.left,v.top),Size(v.w,v.h))
-        clipRect(v.left,v.top,v.left+v.w,v.top+v.h){
-            d.layers.filter{it.visible}.forEach{l->
-                val p=v.point(l.x,l.y);val s=Size((l.width*v.scale).toFloat(),(l.height*v.scale).toFloat())
-                val color=Color(l.argb.toInt())
-                if(l.kind==ShapeKind.ELLIPSE) drawOval(color,p,s) else drawRect(color,p,s)
-                if(l.id==selected) drawRect(accent,p,s,style=Stroke(2.dp.toPx()))
-            }
+            }}
+            "sheet"->layer?.let{l->SheetDialog(l,close){sheet,margin,gap,qty->
+                runCatching{SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}}
+                    .onSuccess{commit(it);selected=null;close()}.onFailure{message=it.message ?: "Layout failed";close()}
+            }}
+            "project"->AlertDialog(onDismissRequest=close,title={Text("Project files")},text={
+                Column{
+                    TextButton(onClick={close();export(Output.PROJECT)}){Text("Save editable project")}
+                    TextButton(onClick={close();projectPicker.launch(arrayOf("*/*"))}){Text("Open project")}
+                    TextButton(onClick={dialog="new"}){Text("New blank workspace")}
+                }
+            },confirmButton={TextButton(onClick=close){Text("Close")}})
+            "new"->AlertDialog(onDismissRequest=close,title={Text("New workspace?")},
+                text={Text("The current workspace can be recovered with Undo during this session. Save a project file first to keep it permanently.")},
+                confirmButton={TextButton(onClick={commit(StudioDocument(doc.canvas));selected=null;close()}){Text("New")}},
+                dismissButton={TextButton(onClick=close){Text("Cancel")}})
+            "export"->AlertDialog(onDismissRequest=close,title={Text("Export")},text={
+                Column(Modifier.verticalScroll(rememberScrollState())){
+                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(transparent,{transparent=it});Text("Transparent PNG")}
+                    Output.entries.filter{it!=Output.UPSCALE}.forEach{format->
+                        TextButton(onClick={close();export(format)}){Text(format.title+" · "+format.ext.uppercase())}
+                    }
+                    Text("PNG uses the canvas DPI. Cut files contain closed cut paths only. Print at actual size.",style=MaterialTheme.typography.bodySmall)
+                }
+            },confirmButton={TextButton(onClick=close){Text("Close")}})
+            "upscale"->AlertDialog(onDismissRequest=close,title={Text("Resample image")},text={
+                Column{
+                    Text("Offline filtered enlargement, preserves transparency. This is traditional resampling.")
+                    Row{listOf(2,4).forEach{f->TextButton(onClick={upscaleFactor=f;close();export(Output.UPSCALE)}){Text("${f}× PNG")}}}
+                }
+            },confirmButton={TextButton(onClick=close){Text("Cancel")}})
         }
-    }
-}
-@Composable
-private fun CanvasSettings(spec:CanvasSpec,onApply:(CanvasSpec)->Unit){
-    var width by remember(spec){mutableStateOf(spec.width.toString())}
-    var height by remember(spec){mutableStateOf(spec.height.toString())}
-    var dpi by remember(spec){mutableStateOf(spec.dpi.toString())}
-    var unit by remember(spec){mutableStateOf(spec.unit)}
-    var preset by remember(spec){mutableStateOf(Presets.all.find{it.canvas==spec}?.name ?: "Custom canvas")}
-    var error by remember{mutableStateOf(false)}
-    Selector("Preset",preset,listOf("Custom canvas")+Presets.all.map{it.name},{it}){name->
-        preset=name
-        Presets.all.find{it.name==name}?.canvas?.let{
-            width=it.width.toString();height=it.height.toString();dpi=it.dpi.toString();unit=it.unit
-        }
-    }
-    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        OutlinedTextField(width,{width=it},modifier=Modifier.weight(1f),label={Text("Width")},singleLine=true)
-        OutlinedTextField(height,{height=it},modifier=Modifier.weight(1f),label={Text("Height")},singleLine=true)
-    }
-    Selector("Units",unit,UnitOfMeasure.entries,{it.label}){unit=it}
-    OutlinedTextField(dpi,{dpi=it},label={Text("DPI")},singleLine=true,modifier=Modifier.fillMaxWidth())
-    Row{
-        TextButton(onClick={val old=width;width=height;height=old}){Text("Swap")}
-        Button(onClick={runCatching{CanvasSpec(width.toDouble(),height.toDouble(),unit,dpi.toInt())}
-            .onSuccess(onApply).onFailure{error=true}}){Text("Apply size")}
-    }
-    if(error)Text("Enter valid dimensions and DPI (1–2400).",color=MaterialTheme.colorScheme.error)
-}
-@Composable
-private fun GeometryDialog(layer:Layer,onDismiss:()->Unit,onApply:(Layer)->Unit){
-    var name by remember{mutableStateOf(layer.name)}
-    var x by remember{mutableStateOf(layer.x.toString())}
-    var y by remember{mutableStateOf(layer.y.toString())}
-    var w by remember{mutableStateOf(layer.width.toString())}
-    var h by remember{mutableStateOf(layer.height.toString())}
-    var error by remember{mutableStateOf(false)}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("Layer geometry (mm)")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true)
-            OutlinedTextField(x,{x=it},label={Text("X")},singleLine=true)
-            OutlinedTextField(y,{y=it},label={Text("Y")},singleLine=true)
-            OutlinedTextField(w,{w=it},label={Text("Width")},singleLine=true)
-            OutlinedTextField(h,{h=it},label={Text("Height")},singleLine=true)
-            if(error)Text("Enter a name, finite coordinates and positive sizes.",color=MaterialTheme.colorScheme.error)
-        }
-    },confirmButton={TextButton(onClick={
-        runCatching{layer.copy(name=name.trim(),x=x.toDouble(),y=y.toDouble(),width=w.toDouble(),height=h.toDouble())}
-            .onSuccess(onApply).onFailure{error=true}
-    }){Text("Apply")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
-}
-@Composable
-private fun <T> Selector(label:String,selected:T,values:List<T>,display:(T)->String,onSelect:(T)->Unit){
-    var open by remember{mutableStateOf(false)}
-    Box{
-        OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth()){Text("$label: ${display(selected)}")}
-        DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.heightIn(max=320.dp)){
-            values.forEach{item->DropdownMenuItem(text={Text(display(item))},onClick={open=false;onSelect(item)})}
-        }
+        if(busy.isNotEmpty())AlertDialog(onDismissRequest={},title={Text(busy)},text={CircularProgressIndicator()},confirmButton={})
     }
 }

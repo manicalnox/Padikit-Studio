@@ -10,7 +10,17 @@ private fun CanvasSpec.toMm(value: Double): Double = when (unit) {
     UnitOfMeasure.PX -> value * 25.4 / dpi
 }
 
-enum class ShapeKind { RECTANGLE, ELLIPSE }
+enum class ShapeKind { RECTANGLE, ELLIPSE, IMAGE, TEXT, STROKE }
+data class DocPoint(val x: Double, val y: Double) {
+    init { require(x.isFinite() && y.isFinite()) }
+}
+/** Coordinates are in millimetres relative to the layer origin. */
+data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>) {
+    init {
+        require(offsetMm.isFinite() && offsetMm >= 0 && sampleMm.isFinite() && sampleMm > 0)
+        require(loops.isNotEmpty() && loops.all { it.size >= 3 })
+    }
+}
 
 data class Layer(
     val id: String,
@@ -22,17 +32,30 @@ data class Layer(
     val height: Double,
     val argb: Long = 0xFFFFDE59,
     val visible: Boolean = true,
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    val asset: String? = null,
+    val text: String = "",
+    val font: String? = null,
+    val points: List<DocPoint> = emptyList(), // normalized stroke coordinates
+    val strokeMm: Double = 0.6,
+    val cut: CutOutline? = null,
+    val borderArgb: Long = 0xFFFFFFFF
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank())
         require(listOf(x, y, width, height).all { it.isFinite() && kotlin.math.abs(it) <= 1e12 })
         require(width > 0 && height > 0)
-        require(argb in 0..0xFFFFFFFFL)
+        require(argb in 0..0xFFFFFFFFL && borderArgb in 0..0xFFFFFFFFL)
+        require(strokeMm.isFinite() && strokeMm > 0)
+        val hash = Regex("[a-f0-9]{64}")
+        require(asset == null || hash.matches(asset))
+        require(font == null || hash.matches(font))
+        require(kind != ShapeKind.IMAGE || asset != null)
+        require(kind != ShapeKind.STROKE || points.size >= 2)
     }
     fun contains(px: Double, py: Double): Boolean {
         if (!visible || px < x || py < y || px > x + width || py > y + height) return false
-        if (kind == ShapeKind.RECTANGLE) return true
+        if (kind != ShapeKind.ELLIPSE) return true
         val dx = (px - x) / width * 2 - 1
         val dy = (py - y) / height * 2 - 1
         return dx * dx + dy * dy <= 1

@@ -1,7 +1,7 @@
 # Padikit-Studio
 Native, offline-first Android graphic design and precision sticker production suite for the Samsung S26 Ultra and Silhouette Cameo 4.
 
-**0.0.2 — editor foundation.** Create and edit rectangle/ellipse layers, adjust physical dimensions, move, reorder, lock, hide, delete, undo/redo and autosave the active workspace. All five modes share the basic editor. Image/text import, S Pen precision, cutting and exports remain planned for the functional prototype.
+**1.0.0-rc1 — functional release candidate.** Offline sticker workflow: create canvas, import transparent artwork/fonts, create shapes/text, draw freehand with stylus-only mode, select and edit layers, generate sampled exterior offsets, arrange copies, and export PNG/PDF artwork plus SVG/DXF cutting paths. Save and open editable .padikit archives. Traditional 2x/4x resampling is available in Enhance mode. Advanced AI, precision node tools and true-shape nesting remain planned. See TEST_REPORT.md before production printing.
 
 ## Build
 Install JDK 17, Gradle 8.9, Android SDK platform 35 and build tools 34.0.0. Set ANDROID_HOME or configure Android Studio's SDK location. Sync the root project in Android Studio, or run:

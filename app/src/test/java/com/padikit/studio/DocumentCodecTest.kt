@@ -6,9 +6,17 @@ import org.junit.Test
 
 class DocumentCodecTest {
     @Test fun roundTripPreservesLayersAndDimensions() {
-        val doc = StudioDocument(CanvasSpec(86.0,54.0,UnitOfMeasure.MM,600), listOf(
-            Layer("abc","Sticker",ShapeKind.ELLIPSE,2.5,-1.0,16.0,24.0,0x80FFDE59,false,true)))
+        val cut=CutOutline(2.0,0.12,listOf(listOf(DocPoint(-2.0,-2.0),DocPoint(18.0,-2.0),DocPoint(18.0,26.0))))
+        val doc=StudioDocument(CanvasSpec(86.0,54.0,UnitOfMeasure.MM,600), listOf(
+            Layer("abc","Sticker",ShapeKind.ELLIPSE,2.5,-1.0,16.0,24.0,0x80FFDE59,false,true,cut=cut),
+            Layer("abc2","Imported",ShapeKind.IMAGE,0.0,0.0,16.0,24.0,asset="a".repeat(64)),
+            Layer("abc3","Text",ShapeKind.TEXT,0.0,0.0,10.0,10.0,text="Hello",font="b".repeat(64)),
+            Layer("abc4","Stroke",ShapeKind.STROKE,2.0,2.0,3.0,3.0,points=listOf(DocPoint(0.0,0.0),DocPoint(1.0,1.0)))))
         assertEquals(doc,DocumentCodec.decode(DocumentCodec.encode(doc)))
+    }
+    @Test fun schemaOneMigrates(){
+        val raw="""{"schema":1,"canvas":{"width":86,"height":54,"unit":"MM","dpi":300},"layers":[{"id":"x","name":"rect","kind":"RECTANGLE","x":0,"y":0,"width":5,"height":5,"argb":4294967295,"visible":true,"locked":false}]}"""
+        assertEquals(ShapeKind.RECTANGLE,DocumentCodec.decode(raw).layers.single().kind)
     }
     @Test(expected = IllegalArgumentException::class)
     fun unknownSchemaIsRejected() { DocumentCodec.decode("""{"schema":99}""") }
