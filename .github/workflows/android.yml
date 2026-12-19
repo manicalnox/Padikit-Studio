@@ -31,6 +31,19 @@ jobs:
           name: Padikit-Studio-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Prepare offline signing utilities
+        if: contains(github.event.head_commit.message, '[signing-tools]')
+        run: |
+          mkdir -p signing-tools
+          cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" signing-tools/
+          cp "$ANDROID_HOME/build-tools/34.0.0/NOTICE.txt" signing-tools/
+          sha256sum signing-tools/apksigner.jar
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[signing-tools]')
+        with:
+          name: Android-signer
+          retention-days: 1
+          path: signing-tools/
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -39,7 +52,7 @@ jobs:
           path: '**/build/reports/'
           if-no-files-found: warn
   visual-smoke:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[visual]')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -62,8 +75,8 @@ jobs:
           set -eu
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/padikit-avd"
-          export ANDROID_USER_HOME="$RUNNER_TEMP/padikit-android"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export ANDROID_USER_HOME="$HOME/.android"
           mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
           echo no | avdmanager create avd -n creative-flow -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/creative-flow.avd" --force
           emulator_bin="$ANDROID_HOME/emulator/emulator"
