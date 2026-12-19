@@ -4,7 +4,7 @@ Status: source implementation unless explicitly verified.
 |---|---|
 | GitHub access and develop branch | Verified |
 | First CI | Failed before compile: sdkmanager missing |
-| Android SDK setup step | Added; CI pending |
+| Android SDK setup step | Explicit SDK packages configured after second CI failure |
 | Five workspaces, themes, canvas presets/custom size | Implemented |
 | Physical rectangle/ellipse layers, selection and drag | Implemented |
 | Geometry/size fields, layer visibility/lock/order/color/delete | Implemented |

@@ -1,6 +1,6 @@
 # Changelog
 ## 0.0.2 — 2026-12-19
-- Set up Android SDK in CI to address the first failed build.
+- Set up Android SDK in CI and specify required packages to avoid obsolete tools package.
 - Added physical-unit shape document, layer controls, selection and dragging, exact geometry, undo/redo, versioned workspace autosave and tests.
 - Device testing and compilation pending.
 
