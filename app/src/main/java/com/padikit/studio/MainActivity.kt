@@ -74,11 +74,17 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                        warning:String?,assets:AssetStore,renderer:StudioRenderer,persist:(StudioDocument,Workspace,Boolean)->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
+    val presetPrefs=remember{context.getSharedPreferences("personal-sizes",android.content.Context.MODE_PRIVATE)}
+    var customPresets by remember{mutableStateOf(presetPrefs.all.mapNotNull{entry->
+        val value=entry.value as? String ?: return@mapNotNull null
+        runCatching{Preset(entry.key,"Custom",DocumentCodec.decode(value).canvas)}.getOrNull()
+    }.sortedBy{it.name.lowercase()})}
     var history by remember{mutableStateOf(EditorHistory(initial))}
     var mode by remember{mutableStateOf(initialMode)}
     var dark by remember{mutableStateOf(initialDark)}
     var selected by remember{mutableStateOf<String?>(null)}
     var draw by remember{mutableStateOf(false)}
+    var drawingCutId by remember{mutableStateOf<String?>(null)}
     var penOnly by remember{mutableStateOf(false)}
     var smoothing by remember{mutableStateOf(0.65f)}
     var guides by remember{mutableStateOf(true)}
@@ -94,7 +100,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
     fun save(next:StudioDocument){runCatching{persist(next,mode,dark)}.onFailure{message="Autosave failed: ${it.message}"}}
     fun apply(next:EditorHistory){history=next;save(next.current)}
     fun commit(next:StudioDocument)=apply(history.record(next))
-    fun addLayer(l:Layer){commit(history.current.add(l));selected=l.id;draw=false}
+    fun addLayer(l:Layer){commit(history.current.add(l));selected=l.id;draw=false;drawingCutId=null}
     fun color(l:Layer,c:Long){commit(doc.setLayer(l.copy(argb=c,cut=null)))}
     fun shape(kind:ShapeKind,text:String=""):Layer{
         val c=history.current.canvas
@@ -129,7 +135,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
     val fontPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val l=layer
         if(uri!=null && l?.kind==ShapeKind.TEXT && !l.locked)task("Importing font",{
-            val hash=assets.import(uri);assets.typeface(hash);hash
+            assets.importFont(uri)
         }){hash->commit(history.current.setLayer(l.copy(font=hash,cut=null)));message="Font imported"}
     }
     val projectPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -185,7 +191,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                     TextButton(onClick={dark=!dark;save(doc)}){Text(if(dark)"Day" else "Night")}
                     Button(onClick={dialog="export"}){Text("Export")}
                 }
-                Selector("Workspace",mode,Workspace.entries,{it.label}){mode=it;draw=false;save(doc)}
+                Selector("Workspace",mode,Workspace.entries,{it.label}){mode=it;draw=false;drawingCutId=null;save(doc)}
                 Row(verticalAlignment=Alignment.CenterVertically){
                     val (pw,ph)=doc.canvas.pixelSize()
                     Column(Modifier.weight(1f)){
@@ -195,8 +201,27 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                     TextButton(onClick={showSize=!showSize}){Text("Size")}
                     TextButton(onClick={dialog="project"}){Text("Project")}
                 }
-                if(showSize)CanvasSettings(doc.canvas){commit(doc.copy(canvas=it));showSize=false}
-                Artboard(doc,selected,renderer,draw,penOnly,smoothing,guides,{selected=it},{commit(it)},{addLayer(it);draw=true})
+                if(showSize)CanvasSettings(doc.canvas,customPresets,{name,spec->
+                    presetPrefs.edit().putString(name,DocumentCodec.encode(StudioDocument(spec))).apply()
+                    customPresets=(customPresets.filterNot{it.name==name}+Preset(name,"Custom",spec)).sortedBy{it.name.lowercase()}
+                    message="Personal size saved"
+                },{name->
+                    presetPrefs.edit().remove(name).apply();customPresets=customPresets.filterNot{it.name==name}
+                }){commit(doc.copy(canvas=it));showSize=false}
+                Artboard(doc,selected,renderer,draw,penOnly,smoothing,guides,{selected=it},{commit(it)}){stroke->
+                    val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
+                    if(target==null){addLayer(stroke);draw=true}
+                    else{
+                        val points=stroke.points.map{DocPoint(stroke.x+it.x*stroke.width-target.x,
+                            stroke.y+it.y*stroke.height-target.y)}
+                        val area=points.indices.sumOf{i->val a=points[i];val b=points[(i+1)%points.size];a.x*b.y-b.x*a.y}
+                        if(points.size<3 || abs(area)<0.01)message="Draw a closed outline around the selected artwork."
+                        else{
+                            commit(history.current.setLayer(target.copy(cut=CutOutline(0.0,0.0,listOf(points)))))
+                            drawingCutId=null;draw=false;message="Manual cut path added"
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     if(mode!=Workspace.PRODUCTION){
                         OutlinedButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image")}
@@ -206,8 +231,8 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                             OutlinedButton(onClick={addLayer(shape(ShapeKind.ELLIPSE))}){Text("+ Oval")}
                         }
                     }
-                    if(mode==Workspace.HYBRID || mode==Workspace.STUDIO){
-                        Button(onClick={draw=!draw}){Text(if(draw)"Select" else "Draw")}
+                    if(draw || mode==Workspace.HYBRID || mode==Workspace.STUDIO){
+                        Button(onClick={draw=!draw;drawingCutId=null}){Text(if(draw)"Select" else "Draw")}
                     }
                     if(mode==Workspace.PRODUCTION || mode==Workspace.HYBRID)
                         OutlinedButton(onClick={dialog="sheet"},enabled=layer!=null){Text("Arrange")}
@@ -216,6 +241,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                     }
                 }
                 if(draw){
+                    if(drawingCutId!=null)Text("Draw around the artwork; releasing the pen closes the cut path.",style=MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(penOnly,{penOnly=it});Text("Stylus only")
                         Text("Smooth ${(smoothing*100).roundToInt()}%",Modifier.padding(start=10.dp))
@@ -230,7 +256,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                 if(layer!=null){
                     LayerTools(layer,doc,{commit(doc.setLayer(it))},{commit(doc.reorder(layer.id,it))},
                         {commit(doc.delete(layer.id));selected=null},
-                        {dialog=it},
+                        {action->if(action=="manualCut"){drawingCutId=layer.id;draw=true;message=""}else dialog=action},
                         {fontPicker.launch(arrayOf("*/*"))},
                         {val copy=layer.copy(id=UUID.randomUUID().toString(),name="${layer.name} copy",x=layer.x+2,y=layer.y+2,locked=false);addLayer(copy)})
                 }
@@ -238,7 +264,7 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
                 if(doc.layers.isEmpty())Text("Import an image or add shapes to start.",style=MaterialTheme.typography.bodySmall)
                 else LazyColumn(Modifier.heightIn(max=220.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     items(doc.layers.asReversed(),key={it.id}){item->
-                        Surface(Modifier.fillMaxWidth().clickable{selected=item.id;draw=false},
+                        Surface(Modifier.fillMaxWidth().clickable{selected=item.id;draw=false;drawingCutId=null},
                             color=if(item.id==selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             shape=MaterialTheme.shapes.medium){
                             Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -257,6 +283,17 @@ private fun StudioHome(initial:StudioDocument,initialMode:Workspace,initialDark:
         when(dialog){
             "addText"->TextEditor("",close){addLayer(shape(ShapeKind.TEXT,it));close()}
             "editText"->layer?.let{l->TextEditor(l.text,close){commit(doc.setLayer(l.copy(text=it,cut=null)));close()}}
+            "border"->layer?.let{l->BorderDialog(l.borderArgb,close){argb->commit(doc.setLayer(l.copy(borderArgb=argb)));close()}}
+            "fonts"->layer?.let{l->FontDialog(assets.importedFonts(),close){system,hash->
+                commit(doc.setLayer(l.copy(systemFont=system,font=hash,cut=null)));close()
+            }}
+            "background"->layer?.let{l->WhiteRemovalDialog(l.whiteThreshold,close){threshold->
+                close()
+                task("Updating image preview",{assets.preview(requireNotNull(l.asset),threshold)}){bitmap->
+                    if(bitmap==null)message="Unable to render the preview"
+                    else commit(history.current.setLayer(l.copy(whiteThreshold=threshold,cut=null)))
+                }
+            }}
             "geometry"->layer?.let{l->GeometryDialog(l,close){commit(doc.setLayer(it));close()}}
             "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold->
                 close();task("Tracing sticker outline",{renderer.trace(l,offset,threshold)}){cut->

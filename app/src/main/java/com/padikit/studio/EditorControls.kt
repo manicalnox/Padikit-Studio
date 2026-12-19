@@ -25,16 +25,18 @@ internal fun <T> Selector(label:String,selected:T,values:List<T>,display:(T)->St
     }
 }
 @Composable
-internal fun CanvasSettings(spec:CanvasSpec,onApply:(CanvasSpec)->Unit){
+internal fun CanvasSettings(spec:CanvasSpec,custom:List<Preset>,onSave:(String,CanvasSpec)->Unit,onRemove:(String)->Unit,onApply:(CanvasSpec)->Unit){
     var width by remember(spec){mutableStateOf(spec.width.toString())}
     var height by remember(spec){mutableStateOf(spec.height.toString())}
     var dpi by remember(spec){mutableStateOf(spec.dpi.toString())}
     var unit by remember(spec){mutableStateOf(spec.unit)}
     var preset by remember(spec){mutableStateOf(Presets.all.find{it.canvas==spec}?.name ?: "Custom canvas")}
     var error by remember{mutableStateOf(false)}
-    Selector("Preset",preset,listOf("Custom canvas")+Presets.all.map{it.name},{it}){name->
+    var personalName by remember{mutableStateOf("")}
+    val presets=Presets.all+custom.map{it.copy(name="My · "+it.name)}
+    Selector("Preset",preset,listOf("Custom canvas")+presets.map{it.name},{it}){name->
         preset=name
-        Presets.all.find{it.name==name}?.canvas?.let{
+        presets.find{it.name==name}?.canvas?.let{
             width=it.width.toString();height=it.height.toString();dpi=it.dpi.toString();unit=it.unit
         }
     }
@@ -49,6 +51,15 @@ internal fun CanvasSettings(spec:CanvasSpec,onApply:(CanvasSpec)->Unit){
         Button(onClick={runCatching{CanvasSpec(width.toDouble(),height.toDouble(),unit,dpi.toInt())}
             .onSuccess(onApply).onFailure{error=true}}){Text("Apply size")}
     }
+    OutlinedTextField(personalName,{personalName=it},label={Text("Personal preset name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+    Row{
+        TextButton(onClick={
+            runCatching{CanvasSpec(width.toDouble(),height.toDouble(),unit,dpi.toInt())}
+                .onSuccess{onSave(personalName.trim(),it);preset="My · "+personalName.trim();personalName=""}
+                .onFailure{error=true}
+        },enabled=personalName.isNotBlank()){Text("Save preset")}
+        if(preset.startsWith("My · "))TextButton(onClick={onRemove(preset.removePrefix("My · "));preset="Custom canvas"}){Text("Remove preset")}
+    }
     if(error)Text("Enter valid dimensions and DPI (1–2400).",color=MaterialTheme.colorScheme.error)
 }
 @Composable
@@ -58,7 +69,7 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
         Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(layer.name,style=MaterialTheme.typography.titleMedium,maxLines=1)
             Text("${"%.2f".format(layer.width)} × ${"%.2f".format(layer.height)} mm" +
-                (layer.cut?.let{" · ${it.offsetMm} mm offset"} ?: ""),style=MaterialTheme.typography.labelMedium)
+                (layer.cut?.let{if(it.sampleMm==0.0)" · Custom cut" else " · ${it.offsetMm} mm offset"} ?: ""),style=MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState())){
                 TextButton(onClick={onDialog("geometry")},enabled=!layer.locked){Text("Geometry")}
                 TextButton(onClick={onChange(layer.copy(visible=!layer.visible))}){Text(if(layer.visible)"Hide" else "Show")}
@@ -71,10 +82,13 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
                 TextButton(onClick=onDelete,enabled=!layer.locked){Text("Delete")}
                 if(layer.kind==ShapeKind.TEXT){
                     TextButton(onClick={onDialog("editText")},enabled=!layer.locked){Text("Edit text")}
+                    TextButton(onClick={onDialog("fonts")},enabled=!layer.locked){Text("Fonts")}
                     TextButton(onClick=onFont,enabled=!layer.locked){Text("Import font")}
                     if(layer.font!=null)TextButton(onClick={onChange(layer.copy(font=null,cut=null))},enabled=!layer.locked){Text("Default font")}
                 }
             }
+            if(layer.kind==ShapeKind.IMAGE)
+                TextButton(onClick={onDialog("background")},enabled=!layer.locked){Text("Remove near-white")}
             if(layer.kind!=ShapeKind.IMAGE)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     listOf(0xFF171717,0xFFFFDE59,0xFFEF5D7F,0xFF6BA9E8,0xFF72B899,0xFFFFFFFF).forEach{c->
@@ -86,10 +100,10 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
                 }
             Row(Modifier.horizontalScroll(rememberScrollState())){
                 Button(onClick={onDialog("offset")},enabled=!layer.locked){Text(if(layer.cut==null)"Offset / trace" else "Re-trace")}
+                TextButton(onClick={onDialog("manualCut")},enabled=!layer.locked){Text("Draw cut")}
                 if(layer.cut!=null){
                     TextButton(onClick={onChange(layer.copy(cut=null))},enabled=!layer.locked){Text("Remove cut")}
-                    TextButton(onClick={onChange(layer.copy(borderArgb=if(layer.borderArgb==0xFFFFFFFFL)0xFF171717 else 0xFFFFFFFF))},
-                        enabled=!layer.locked){Text(if(layer.borderArgb==0xFFFFFFFFL)"Black border" else "White border")}
+                    TextButton(onClick={onDialog("border")},enabled=!layer.locked){Text("Border color")}
                 }
             }
         }
@@ -176,5 +190,55 @@ internal fun SheetDialog(layer:Layer,onDismiss:()->Unit,onApply:(CanvasSpec,Doub
             Text("Creates a grid from the selected layer. Includes the cut border. Undo restores the previous workspace.",style=MaterialTheme.typography.bodySmall)
         }
     },confirmButton={TextButton(onClick={onApply(paper.canvas,m!!,g!!,q!!)},enabled=q!=null&&q>0&&q.toLong()<=limit){Text("Arrange")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+}
+
+@Composable
+internal fun FontDialog(imported:List<Pair<String,String>>,onDismiss:()->Unit,onSelect:(String,String?)->Unit){
+    val families=listOf("sans-serif" to "Sans", "serif" to "Serif", "monospace" to "Monospace",
+        "sans-serif-condensed" to "Condensed", "sans-serif-light" to "Light", "sans-serif-medium" to "Medium",
+        "sans-serif-black" to "Heavy", "cursive" to "Script (device font)")
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Font library")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            Text("System fonts",style=MaterialTheme.typography.titleSmall)
+            families.forEach{(id,name)->TextButton(onClick={onSelect(id,null)}){Text(name)}}
+            if(imported.isNotEmpty()){
+                Text("Imported fonts",style=MaterialTheme.typography.titleSmall)
+                imported.forEach{(hash,name)->TextButton(onClick={onSelect("sans-serif",hash)}){Text(name)}}
+            }
+        }
+    },confirmButton={TextButton(onClick=onDismiss){Text("Close")}})
+}
+
+@Composable
+internal fun WhiteRemovalDialog(current:Int,onDismiss:()->Unit,onApply:(Int)->Unit){
+    var threshold by remember{mutableStateOf(if(current==0)245f else current.toFloat())}
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Remove near-white pixels")},text={
+        Column{
+            Text("Removes all pixels with red, green and blue above the cutoff, including white details. The original file remains unchanged.")
+            Text("Cutoff ${threshold.roundToInt()}");Slider(threshold,{threshold=it},valueRange=200f..255f)
+        }
+    },confirmButton={TextButton(onClick={onApply(threshold.roundToInt())}){Text("Apply")}},
+        dismissButton={Row{
+            TextButton(onClick={onApply(0)}){Text("Restore")}
+            TextButton(onClick=onDismiss){Text("Cancel")}
+        }})
+}
+
+@Composable
+internal fun BorderDialog(current:Long,onDismiss:()->Unit,onApply:(Long)->Unit){
+    var hex by remember{mutableStateOf(String.format(java.util.Locale.US,"%08X",current))}
+    val argb=hex.trim().removePrefix("#").let{value->
+        when(value.length){6->("FF"+value).toLongOrNull(16);8->value.toLongOrNull(16);else->null}
+    }
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Border color")},text={
+        Column{
+            OutlinedTextField(hex,{hex=it},label={Text("RGB or ARGB hex")},singleLine=true)
+            if(argb!=null)Box(Modifier.fillMaxWidth().height(40.dp).background(Color(argb.toInt())))
+            Row{TextButton(onClick={hex="FFFFFFFF"}){Text("White")}
+                TextButton(onClick={hex="FF000000"}){Text("Black")}
+                TextButton(onClick={hex="00000000"}){Text("No fill")}}
+        }
+    },confirmButton={TextButton(onClick={onApply(argb!!)},enabled=argb!=null){Text("Apply")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }

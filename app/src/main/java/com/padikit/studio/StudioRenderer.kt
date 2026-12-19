@@ -53,9 +53,9 @@ internal class StudioRenderer(private val assets:AssetStore) {
             ShapeKind.ELLIPSE->canvas.drawOval(rect,p)
             ShapeKind.IMAGE->{
                 val hash=requireNotNull(l.asset)
-                val bitmap=if(preview) assets.preview(hash)
+                val bitmap=if(preview) assets.preview(hash,l.whiteThreshold)
                 else assets.decode(hash,ceil(l.width*pxPerMm).coerceIn(1.0,Int.MAX_VALUE.toDouble()).toInt(),
-                    ceil(l.height*pxPerMm).coerceIn(1.0,Int.MAX_VALUE.toDouble()).toInt())
+                    ceil(l.height*pxPerMm).coerceIn(1.0,Int.MAX_VALUE.toDouble()).toInt(),whiteThreshold=l.whiteThreshold)
                 if(bitmap==null){
                     p.color=0xFFBBBBBB.toInt();canvas.drawRect(rect,p)
                 }else{
@@ -64,7 +64,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 }
             }
             ShapeKind.TEXT->{
-                p.typeface=runCatching{assets.typeface(l.font)}.getOrElse{
+                p.typeface=runCatching{assets.typeface(l.font,l.systemFont)}.getOrElse{
                     if(preview)android.graphics.Typeface.DEFAULT else throw it
                 }
                 p.textSize=10f
@@ -120,7 +120,11 @@ internal class StudioRenderer(private val assets:AssetStore) {
             c.scale((w/doc.canvas.widthMm()).toFloat(),(h/doc.canvas.heightMm()).toFloat())
             if(!transparent)c.drawColor(Color.WHITE)
             drawDocument(c,doc,doc.canvas.dpi/25.4,false,transparent=true)
-            check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out)){"PNG encoding failed"}
+            val raw=assets.tempPng()
+            try{
+                raw.outputStream().buffered().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)){"PNG encoding failed"}}
+                raw.inputStream().buffered().use{PngDensity.apply(it,out,doc.canvas.dpi)}
+            }finally{raw.delete()}
         }finally{bitmap.recycle()}
     }
     fun pdf(doc:StudioDocument,out:OutputStream){

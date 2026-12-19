@@ -1,10 +1,10 @@
 # Architecture
 - app: Kotlin/Compose Android front end and Android-specific storage/rendering/input adapters.
-- core: pure JVM canvas model, presets, shape-layer document and bounded immutable undo/redo snapshots. Physical layer geometry is in mm.
-- engines/vector: pure Kotlin geometry primitives; choose validated polygon offset/boolean library after a license and numeric robustness evaluation.
+- core: pure JVM document model, presets, layer geometry in mm, bounded undo/redo, basic sheet packing, cut exports and PNG density metadata.
+- engines/vector: Kotlin stroke smoothing, sampled Euclidean alpha-mask dilation, closed exterior tracing. Exact polygon boolean/offset processing remains planned.
 - Future engines as actual implementations land: raster, typography, cutting, layout, AI, export. Keep Android dependencies out of pure geometry and model code.
 - Use physical millimeters (double precision) as canonical print geometry, pixels for digital inputs; convert with declared DPI and make rounding explicit. Keep artwork transform, cut geometry and viewport transform independent.
-- Project schema: versioned manifest + content-addressed source assets + layers/objects/artboards; save via atomic temp-and-replace and test migrations before release. A version-1 JSON snapshot of the active canvas and shape layers is implemented in Android preferences; multi-project archives and asset storage are planned.
+- Project schema: versioned manifest + content-addressed source assets + layers/objects/artboards; save via atomic temp-and-replace and test migrations before release. Schema 2 JSON in atomic active workspace file; original assets are content-addressed, project ZIP archives retain references and verify hashes. Schema 1 migration tested. History is session-only; multi-project browsing and revision management planned.
 - CPU/GPU workers for expensive jobs, cancellation, budgets, preview/full-res separation, tiled processing with explicit limits; no silent quality reduction.
 - Native stylus input must be tested on S26 Ultra; pressure affects drawing brushes, not physical cut thickness.
 - CI: JDK17, Gradle8.9, AGP8.7.3, Kotlin2.0.21, Compose, SDK35/min26. No persistent signing in Git.

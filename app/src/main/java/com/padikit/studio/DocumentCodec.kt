@@ -21,6 +21,7 @@ internal object DocumentCodec {
                 .put("asset",l.asset ?: JSONObject.NULL).put("text",l.text)
                 .put("font",l.font ?: JSONObject.NULL).put("points",points(l.points))
                 .put("strokeMm",l.strokeMm).put("borderArgb",l.borderArgb)
+                .put("systemFont",l.systemFont).put("whiteThreshold",l.whiteThreshold)
             l.cut?.let{c ->
                 json.put("cut",JSONObject().put("offset",c.offsetMm).put("sample",c.sampleMm)
                     .put("loops",JSONArray().apply{c.loops.forEach{put(points(it))}}))
@@ -52,7 +53,8 @@ internal object DocumentCodec {
                 asset=if(l.isNull("asset"))null else l.getString("asset"),
                 text=l.optString("text",""),font=if(l.isNull("font"))null else l.getString("font"),
                 points=l.optJSONArray("points")?.let{readPoints(it)} ?: emptyList(),
-                strokeMm=l.optDouble("strokeMm",0.6),cut=cut,borderArgb=l.optLong("borderArgb",0xFFFFFFFFL))
+                strokeMm=l.optDouble("strokeMm",0.6),cut=cut,borderArgb=l.optLong("borderArgb",0xFFFFFFFFL),
+                systemFont=l.optString("systemFont","sans-serif"),whiteThreshold=l.optInt("whiteThreshold",0))
         })
     }
 }

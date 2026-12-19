@@ -21,7 +21,17 @@ internal class AssetStore(private val context:Context) {
         override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
     }
     private val fonts=LruCache<String,Typeface>(32)
+    private val fontNames=context.getSharedPreferences("font-library",Context.MODE_PRIVATE)
+    fun importedFonts():List<Pair<String,String>> = fontNames.all.entries
+        .mapNotNull{entry->(entry.value as? String)?.let{entry.key to it}}
+        .filter{hashPattern.matches(it.first)&&file(it.first).isFile}.sortedBy{it.second.lowercase()}
+    fun importFont(uri:Uri):String{
+        val hash=import(uri);typeface(hash)
+        fontNames.edit().putString(hash,name(uri)).apply()
+        return hash
+    }
     private val hashPattern=Regex("[a-f0-9]{64}")
+    fun tempPng():File=File.createTempFile("render-",".png",context.cacheDir)
     fun file(hash:String):File {
         require(hashPattern.matches(hash)){"Invalid asset reference"}
         return File(directory,hash)
@@ -63,11 +73,12 @@ internal class AssetStore(private val context:Context) {
         val orientation=orientation(hash)
         return if(orientation in 5..8)options.outHeight to options.outWidth else options.outWidth to options.outHeight
     }
-    fun preview(hash:String):Bitmap? {
-        previews.get(hash)?.let{return it}
-        return runCatching{decode(hash,1600,1600,false).also{previews.put(hash,it)}}.getOrNull()
+    fun preview(hash:String,whiteThreshold:Int=0):Bitmap? {
+        val key="$hash:$whiteThreshold"
+        previews.get(key)?.let{return it}
+        return runCatching{decode(hash,1600,1600,false,whiteThreshold).also{previews.put(key,it)}}.getOrNull()
     }
-    fun decode(hash:String,targetW:Int,targetH:Int,exact:Boolean=true):Bitmap{
+    fun decode(hash:String,targetW:Int,targetH:Int,exact:Boolean=true,whiteThreshold:Int=0):Bitmap{
         val (w,h)=imageSize(hash)
         var sample=1
         while(w.toLong()/sample/2>=targetW.coerceAtLeast(1) && h.toLong()/sample/2>=targetH.coerceAtLeast(1)
@@ -76,8 +87,20 @@ internal class AssetStore(private val context:Context) {
         val estimate=(w.toLong()/sample+1)*(h.toLong()/sample+1)*4
         val available=Runtime.getRuntime().maxMemory()-(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())
         require(estimate < available*0.65){"Image needs more memory; use a smaller image or lower export DPI"}
-        val options=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=Bitmap.Config.ARGB_8888}
+        val options=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=Bitmap.Config.ARGB_8888;inMutable=whiteThreshold>0}
         val original=BitmapFactory.decodeFile(file(hash).path,options) ?: throw IOException("Image decode failed")
+        if(whiteThreshold>0){
+            val row=IntArray(original.width)
+            for(y in 0 until original.height){
+                original.getPixels(row,0,row.size,0,y,row.size,1)
+                for(x in row.indices){
+                    val c=row[x]
+                    if(((c ushr 16) and 255)>=whiteThreshold && ((c ushr 8) and 255)>=whiteThreshold && (c and 255)>=whiteThreshold)
+                        row[x]=c and 0x00FFFFFF
+                }
+                original.setPixels(row,0,row.size,0,y,row.size,1)
+            }
+        }
         val matrix=Matrix()
         when(orientation(hash)){
             2->matrix.setScale(-1f,1f)
@@ -94,8 +117,8 @@ internal class AssetStore(private val context:Context) {
         }}catch(t:Throwable){original.recycle();throw t}
 
     }
-    fun typeface(hash:String?):Typeface{
-        if(hash==null)return Typeface.DEFAULT
+    fun typeface(hash:String?,system:String="sans-serif"):Typeface{
+        if(hash==null)return Typeface.create(system,Typeface.NORMAL)
         fonts.get(hash)?.let{return it}
         val face=Typeface.createFromFile(file(hash))
         fonts.put(hash,face)
@@ -130,7 +153,9 @@ internal class AssetStore(private val context:Context) {
         }
         val doc=DocumentCodec.decode(raw ?: throw IOException("Missing project manifest"))
         references(doc).forEach{require(file(it).isFile){"Missing project asset"}}
-        doc.layers.forEach{l->l.asset?.let{imageSize(it)};l.font?.let{typeface(it)}}
+        doc.layers.forEach{l->l.asset?.let{imageSize(it)};l.font?.let{hash->
+            typeface(hash);if(!fontNames.contains(hash))fontNames.edit().putString(hash,"Project font "+hash.take(8)).apply()
+        }}
         return doc
     }
 }

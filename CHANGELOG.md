@@ -1,4 +1,8 @@
 # Changelog
+## 1.0.0-rc2 — 2026-12-19
+- Manual cut contours, ARGB border colors, reusable font library, personal canvas sizes, reversible near-white knockout, PNG density metadata.
+- RC1 CI passed; RC2 CI pending.
+
 ## 1.0.0-rc1 — 2026-12-19
 - Shared artwork, text, fonts, freehand drawing, contour tracing, cut path exports, sheet copy arrangement, project archives, and resampling.
 - Baseline CI verified; RC compilation, device and cutter testing pending.

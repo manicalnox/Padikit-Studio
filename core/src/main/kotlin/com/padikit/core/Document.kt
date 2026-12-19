@@ -17,7 +17,7 @@ data class DocPoint(val x: Double, val y: Double) {
 /** Coordinates are in millimetres relative to the layer origin. */
 data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>) {
     init {
-        require(offsetMm.isFinite() && offsetMm >= 0 && sampleMm.isFinite() && sampleMm > 0)
+        require(offsetMm.isFinite() && offsetMm >= 0 && sampleMm.isFinite() && sampleMm >= 0)
         require(loops.isNotEmpty() && loops.all { it.size >= 3 })
     }
 }
@@ -39,7 +39,9 @@ data class Layer(
     val points: List<DocPoint> = emptyList(), // normalized stroke coordinates
     val strokeMm: Double = 0.6,
     val cut: CutOutline? = null,
-    val borderArgb: Long = 0xFFFFFFFF
+    val borderArgb: Long = 0xFFFFFFFF,
+    val systemFont: String = "sans-serif",
+    val whiteThreshold: Int = 0
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank())
@@ -47,6 +49,7 @@ data class Layer(
         require(width > 0 && height > 0)
         require(argb in 0..0xFFFFFFFFL && borderArgb in 0..0xFFFFFFFFL)
         require(strokeMm.isFinite() && strokeMm > 0)
+        require(systemFont.isNotBlank() && whiteThreshold in 0..255)
         val hash = Regex("[a-f0-9]{64}")
         require(asset == null || hash.matches(asset))
         require(font == null || hash.matches(font))
