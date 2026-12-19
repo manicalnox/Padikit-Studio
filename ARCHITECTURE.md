@@ -1,0 +1,11 @@
+# Architecture
+- app: Kotlin/Compose Android front end and Android-specific storage/rendering/input adapters.
+- core: pure JVM canvas model, presets; future document graph, typed commands, immutable snapshots and serialization.
+- engines/vector: pure Kotlin geometry primitives; choose validated polygon offset/boolean library after a license and numeric robustness evaluation.
+- Future engines as actual implementations land: raster, typography, cutting, layout, AI, export. Keep Android dependencies out of pure geometry and model code.
+- Use physical millimeters (double precision) as canonical print geometry, pixels for digital inputs; convert with declared DPI and make rounding explicit. Keep artwork transform, cut geometry and viewport transform independent.
+- Project schema: versioned manifest + content-addressed source assets + layers/objects/artboards; save via atomic temp-and-replace and test migrations before release. No schema implemented yet.
+- CPU/GPU workers for expensive jobs, cancellation, budgets, preview/full-res separation, tiled processing with explicit limits; no silent quality reduction.
+- Native stylus input must be tested on S26 Ultra; pressure affects drawing brushes, not physical cut thickness.
+- CI: JDK17, Gradle8.9, AGP8.7.3, Kotlin2.0.21, Compose, SDK35/min26. No persistent signing in Git.
+- Security: no broad storage permission; use system document picker when implemented; validate imported archives, fonts and images, reject traversal and oversized allocations. No arbitrary code execution/model downloads by default.
