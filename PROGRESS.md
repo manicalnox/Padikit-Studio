@@ -1,5 +1,5 @@
 # 2.3.0-beta1 checkpoint
-- Priority source changes implemented; CI and actual device validation pending. Remaining milestones in UPDATE.md.
+- Priority source changes implemented; CI 50527448352 passed, APK verified and saved. Phone and cutter validation pending. Remaining milestones in UPDATE.md.
 
 # Progress — 2.2.0-beta1
 - User requested the actual Creative Flow B visual direction; rebuilt Compose dashboard/editor using the existing browser prototype as reference. Mode-specific trays, bottom navigation, responsive wide layout and contextual panel.
