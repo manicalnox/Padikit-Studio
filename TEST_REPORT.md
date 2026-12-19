@@ -1,5 +1,5 @@
 # 2.2.0-beta1
-- Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Compilation and UI smoke pending.
+- Added regression checks for all approved mode tool mappings and a disposable Android emulator smoke/screenshot job. Initial CI 50521512371 failed on a nested Compose constraints receiver; corrected explicit captured panel height. Retry pending.
 - No device, S Pen, or cutter validation yet.
 
 # 2.1.0-beta1

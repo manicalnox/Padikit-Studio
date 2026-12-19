@@ -552,11 +552,12 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                     val wide=maxWidth>=720.dp
                     val panelHeight=(maxHeight*.34f).coerceIn(94.dp,240.dp)
+                    val widePanelHeight=(maxHeight-56.dp).coerceAtLeast(70.dp)
                     if(wide){
                         Row(Modifier.fillMaxSize()){
                             FlowToolTray(mode,tool,panelExpanded,::activate,{allTools=true},true)
                             canvasContent(Modifier.weight(1f).fillMaxHeight())
-                            if(panelExpanded)FlowInspector(tool.panelTitle,true,{panelExpanded=it},(maxHeight-56.dp).coerceAtLeast(70.dp),true,inspectorContent)
+                            if(panelExpanded)FlowInspector(tool.panelTitle,true,{panelExpanded=it},widePanelHeight,true,inspectorContent)
                             else Surface(color=c.surface){FlowIconButton(R.drawable.cf_up,"Open inspector",{panelExpanded=true})}
                         }
                     }else Column(Modifier.fillMaxSize()){

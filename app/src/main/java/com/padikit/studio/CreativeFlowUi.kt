@@ -106,12 +106,12 @@ internal fun FlowToolTray(mode:Workspace,active:FlowTool,expanded:Boolean,onTool
         modifier=if(wide)Modifier.width(76.dp).fillMaxHeight() else Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=6.dp)){
         if(wide){
             Column(Modifier.verticalScroll(rememberScrollState()).padding(5.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                mode.flowTools().forEach{t->FlowToolTile(t.iconId(),t.label,t==active&&expanded,{onTool(t)},Modifier.fillMaxWidth())}
+                mode.flowTools().forEach{t->FlowToolTile(t.iconId(),t.label,t==active,{onTool(t)},Modifier.fillMaxWidth())}
                 FlowToolTile(R.drawable.cf_more,"More",false,onMore,Modifier.fillMaxWidth())
             }
         }else{
             Row(Modifier.padding(horizontal=4.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                mode.flowTools().forEach{t->FlowToolTile(t.iconId(),t.label,t==active&&expanded,{onTool(t)},Modifier.weight(1f))}
+                mode.flowTools().forEach{t->FlowToolTile(t.iconId(),t.label,t==active,{onTool(t)},Modifier.weight(1f))}
                 FlowToolTile(R.drawable.cf_more,"More",false,onMore,Modifier.weight(.85f))
             }
         }
