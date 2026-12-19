@@ -1,4 +1,5 @@
 # V2.0.0-beta1 test record
+- Initial V2 CI run 50500698517 failed during Gradle root configuration due to HTTP 429 from Maven Central; no compilation result. Added Google-hosted Central mirror and enabled develop Gradle cache writes for retry.
 - Pending CI: existing JVM geometry/document/export tests, model tensor/tile/alpha tests, optional-hole and line-snap regression tests, app compilation/lint/APK.
 - Pending device: imported model inference, transparency, memory, preview, project recovery and physical cutting. No model inference quality claim.
 - RC2 stable-release hardware/signing gates remain open.
