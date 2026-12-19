@@ -1,6 +1,6 @@
 # 2.1.0-beta1
 - New regression tests: transformed hit/bounds/gesture geometry, schema 3 compatibility, project persistence codec, trace masks and magnetic connections.
-- CI pending; device and Cameo tests not run.
+- GitHub Actions run 50519887528 succeeded: core/vector unit tests, Android unit tests, lintDebug, assembleDebug. APK ZIP digest and embedded archive verified; ARM64 binaries present. APK SHA-256: 5b8d0101706f81853c52b42d2474dbc9b7596969b818fe99a6dc0dd7391e7280. Device and Cameo tests not run.
 
 # V2.0.0-beta1 test record
 - Initial V2 CI run 50500698517 failed during Gradle root configuration due to HTTP 429 from Maven Central; no compilation result. Added Google-hosted Central mirror and enabled develop Gradle cache writes for retry.

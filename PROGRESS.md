@@ -1,6 +1,6 @@
 # Progress — 2.1.0-beta1
 - Creative Flow dashboard and editor UI; local per-project autosave, latest project resume, folders/favorites/archives, migration, templates, transforms, touch navigation and Trace Studio implemented in source.
-- Build/test verification pending. See docs/V2.1_TEST.md for acceptance checks.
+- Build/test verification passed (CI 50519887528); debug APK provided for phone testing. See docs/V2.1_TEST.md for acceptance checks.
 - Pending: full vector node editor, advanced typography/templates, calibrated print/cut, professional nesting, device testing, persistent signing.
 
 # Progress — 2.0.0-beta1
