@@ -1,3 +1,6 @@
+## 2.4.0-beta1
+Trace output controls moved above filters. Mask calculation runs in the background.
+
 ## 2.3.0-beta3
 Audit completed against 9850362. Preserve existing canvas, layer and alignment controls.
 

@@ -1,3 +1,6 @@
+## 2.4.0-beta1
+Preview each detached crop, count stickers and reuse the preview mask. Split pieces leave the original group.
+
 ## 2.3.0-beta3
 Search offline fonts and preview six additional variants with the artwork typeface resolver.
 

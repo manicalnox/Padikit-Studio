@@ -34,16 +34,16 @@ import kotlin.math.*
 
 internal data class TraceRaster(val bitmap:Bitmap,val pixels:IntArray,val width:Int,val height:Int,val sampleMm:Double)
 internal data class TracePreview(val raster:TraceRaster,val options:TraceOptions,val mask:BooleanArray,val overlay:Bitmap,
-                                 val loops:List<List<Point>>)
+                                 val loops:List<List<Point>>,val islands:List<MaskIsland>?=null)
 internal enum class TraceStyle { OUTER, ALL, DETACH, SPLIT, MAGNET }
 
 internal object TraceStudio {
-    fun preview(r:TraceRaster,o:TraceOptions):TracePreview{
+    fun preview(r:TraceRaster,o:TraceOptions,split:Boolean):TracePreview{
         val mask=TraceMask.build(r.pixels,r.width,r.height,o)
         val colored=IntArray(mask.size){if(mask[it])0xB8FCDC22.toInt() else 0}
         val overlay=Bitmap.createBitmap(colored,r.width,r.height,Bitmap.Config.ARGB_8888)
         val loops=MaskContours.extract(mask,r.width,r.height,0.0,true)
-        return TracePreview(r,o,mask,overlay,loops)
+        return TracePreview(r,o,mask,overlay,loops,if(split)MaskComponents.split(mask,r.width,r.height) else null)
     }
     fun outline(p:TracePreview,offset:Double,holes:Boolean,simplify:Double):CutOutline{
         require(offset.isFinite()&&offset in 0.0..50.0)
@@ -61,7 +61,7 @@ internal object TraceStudio {
     }
     /** Separate cropped components, retaining source-local coordinates and transformed placement. */
     fun split(assets:AssetStore,l:Layer,p:TracePreview,offset:Double,simplify:Double):List<Layer>{
-        val r=p.raster;val islands=MaskComponents.split(p.mask,r.width,r.height)
+        val r=p.raster;val islands=requireNotNull(p.islands){"Refresh the sticker preview"}
         require(islands.isNotEmpty()){"No selected artwork to detach"}
         val hash=requireNotNull(l.asset);val (w,h)=assets.imageSize(hash)
         val source=assets.decode(hash,w,h,whiteThreshold=l.whiteThreshold)
@@ -94,7 +94,7 @@ internal object TraceStudio {
                 val cut=outline(cropped,offset,true,simplify)
                 l.copy(id=java.util.UUID.randomUUID().toString(),name=l.name+" · "+(i+1),
                     x=center.x-nw/2,y=center.y-nh/2,width=nw,height=nh,asset=generated,whiteThreshold=0,
-                    locked=false,visible=true,cut=cut.copy(loops=cut.loops.map{loop->loop.map{pt->
+                    groupId=null,locked=false,visible=true,cut=cut.copy(loops=cut.loops.map{loop->loop.map{pt->
                         DocPoint(pt.x+island.x*sample-ox,pt.y+island.y*sample-oy)
                     }}))
             }
@@ -166,17 +166,18 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
         try{raster=withContext(Dispatchers.IO){renderer.localRaster(layer,resolution)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
         catch(_:OutOfMemoryError){error="Not enough memory for this preview"}
     }
-    LaunchedEffect(raster,options,automatic){
+    val splitting=style==TraceStyle.SPLIT
+    LaunchedEffect(raster,options,automatic,splitting){
         val r=raster ?: return@LaunchedEffect
         preview=null;anchors=emptyList();paths=emptyList();error="";delay(85)
         if(automatic){
-            val choice=TraceMask.auto(r.pixels,r.width,r.height)
+            val choice=withContext(Dispatchers.Default){TraceMask.auto(r.pixels,r.width,r.height)}
             if(choice!=source){source=choice;threshold=if(choice==TraceSource.ALPHA)32f else 238f;return@LaunchedEffect}
         }
-        try{preview=withContext(Dispatchers.Default){TraceStudio.preview(r,options)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
+        try{preview=withContext(Dispatchers.Default){TraceStudio.preview(r,options,splitting)}}catch(t:CancellationException){throw t}catch(t:Exception){error=t.message ?: "Trace preview failed"}
     }
     val previewHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp*.26f).coerceIn(65f,225f).dp
-    val ready=preview?.let{it.options==options&&it.raster===raster}==true
+    val ready=preview?.let{it.options==options&&it.raster===raster&&(it.islands!=null)==splitting&&maxOf(it.raster.width,it.raster.height) in resolution..resolution+1}==true
     val amount=offset.toDoubleOrNull()
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(horizontal=10.dp),shape=MaterialTheme.shapes.extraLarge){
@@ -190,7 +191,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                     FilterChip(selected=style==TraceStyle.MAGNET,onClick={style=TraceStyle.MAGNET;selectingArea=false;anchors=emptyList();paths=emptyList()},label={Text("Magnet")})
                 }
                 val r=raster
-                val p=preview
+                val p=preview.takeIf{ready}
                 if(r!=null){
                     val currentSelect by rememberUpdatedState(selectingArea);val currentStyle by rememberUpdatedState(style)
                     val currentSource by rememberUpdatedState(source);val currentSingle by rememberUpdatedState(single)
@@ -232,6 +233,12 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         drawRect(Color.White,Offset(v.left,v.top),Size(v.w,v.h))
                         drawImage(r.bitmap.asImageBitmap(),dstOffset=origin,dstSize=dims)
                         if(p!=null)drawImage(p.overlay.asImageBitmap(),dstOffset=origin,dstSize=dims)
+                        p?.islands?.forEach{island->
+                            drawRect(Color(0xFF087565),
+                                Offset(v.left+island.x*v.w/r.width,v.top+island.y*v.h/r.height),
+                                Size(island.width*v.w/r.width,island.height*v.h/r.height),
+                                style=Stroke(1.5.dp.toPx()))
+                        }
                         val a=area
                         drawRect(Color(0xFF7357C9),Offset(v.left+a.left.toFloat()*v.w,v.top+a.top.toFloat()*v.h),
                             Size((a.right-a.left).toFloat()*v.w,(a.bottom-a.top).toFloat()*v.h),style=Stroke(1.5.dp.toPx()))
@@ -250,6 +257,18 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(straight,{straight=it});Text("Straight segments");Spacer(Modifier.weight(1f));TextButton(onClick={if(anchors.isNotEmpty())anchors=anchors.dropLast(1);if(paths.isNotEmpty())paths=paths.dropLast(1)}){Text("Undo point")}}
                         Text("${anchors.size} anchors · minimum 3 to close",style=MaterialTheme.typography.labelMedium)
                     }else{
+                        Text(when {
+                            p==null -> if(error.isBlank())"Updating mask…" else "Adjust the trace settings"
+                            p.loops.isEmpty() -> "No artwork detected. Adjust the threshold."
+                            p.islands!=null -> "${p.islands.size} stickers · originals retained"
+                            else -> "Cut output"
+                        },style=MaterialTheme.typography.titleSmall)
+                        if(p!=null)Text("${p.loops.size} contours · ${"%.3f".format(p.raster.sampleMm)} mm per sample",style=MaterialTheme.typography.labelSmall)
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                            FilterChip(style==TraceStyle.OUTER,{style=TraceStyle.OUTER},{Text("Outer")})
+                            FilterChip(style==TraceStyle.ALL,{style=TraceStyle.ALL},{Text("All edges")})
+                            if(layer.kind==ShapeKind.IMAGE){FilterChip(style==TraceStyle.DETACH,{style=TraceStyle.DETACH},{Text("Detach")});FilterChip(style==TraceStyle.SPLIT,{style=TraceStyle.SPLIT},{Text("Split stickers")})}
+                        }
                         if(source==TraceSource.COLOR){
                             Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(25.dp).background(Color(picked)));Text("Tap preview to pick color",Modifier.padding(start=8.dp))}
                             Text("Color tolerance ${tolerance.roundToInt()}");Slider(tolerance,{tolerance=it},valueRange=0f..255f)
@@ -264,13 +283,6 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         Text("Trace resolution")
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(360,720,1200).forEach{v->FilterChip(resolution==v,{resolution=v},{Text("$v px")})}}
                         Text("Simplify tolerance ${"%.2f".format(simplify)} mm");Slider(simplify,{simplify=it},valueRange=0f..0.5f)
-                        Text("Cut output")
-                        if(p!=null)Text("${p.loops.size} contours · ${"%.3f".format(p.raster.sampleMm)} mm per sample",style=MaterialTheme.typography.labelSmall)
-                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                            FilterChip(style==TraceStyle.OUTER,{style=TraceStyle.OUTER},{Text("Outer")})
-                            FilterChip(style==TraceStyle.ALL,{style=TraceStyle.ALL},{Text("All edges")})
-                            if(layer.kind==ShapeKind.IMAGE){FilterChip(style==TraceStyle.DETACH,{style=TraceStyle.DETACH},{Text("Detach")});FilterChip(style==TraceStyle.SPLIT,{style=TraceStyle.SPLIT},{Text("Split stickers")})}
-                        }
                         OutlinedTextField(offset,{offset=it},label={Text("Offset mm (0–50)")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(smoothPath,{smoothPath=it});Text("Smooth cut curves")}
                         Text("Detach keeps the original hidden. Use Alpha for transparent art or Tone for a white background.",style=MaterialTheme.typography.bodySmall)
@@ -289,7 +301,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         if(pts.size<3||abs(area2)<.01){error="Select a non-degenerate closed contour.";return@Button}
                         onApply(pp,0.0,false,0.0,style,pts,false)
                     }else onApply(pp,amount ?: 0.0,style==TraceStyle.ALL,simplify.toDouble(),style,emptyList(),smoothPath)
-                },enabled=ready&&(if(style==TraceStyle.MAGNET)anchors.size>=3 else amount!=null&&amount.isFinite()&&amount in 0.0..50.0),
+                },enabled=ready&&preview?.loops?.isNotEmpty()==true&&(if(style==TraceStyle.MAGNET)anchors.size>=3 else amount!=null&&amount.isFinite()&&amount in 0.0..50.0),
                     modifier=Modifier.fillMaxWidth()){Text(when(style){TraceStyle.DETACH->"Detach selected artwork";TraceStyle.SPLIT->"Detach individual stickers";TraceStyle.MAGNET->"Close magnetic path";else->"Generate cut path"})}
             }
         }

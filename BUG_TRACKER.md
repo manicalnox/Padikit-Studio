@@ -1,3 +1,6 @@
+## 2.4.0-beta1
+Touching stickers share a mask. Use area selection to isolate them.
+
 ## 2.3.0-beta3
 Android may substitute a device font. Check previews on Samsung.
 

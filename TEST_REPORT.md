@@ -1,3 +1,6 @@
+## 2.4.0-beta1
+Added opaque and transparent two-sticker tests. CI pending.
+
 ## 2.3.0-beta3
 Baseline CI 50529783490 passed. New build pending.
 
