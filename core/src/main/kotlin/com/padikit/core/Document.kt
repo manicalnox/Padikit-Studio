@@ -15,9 +15,11 @@ data class DocPoint(val x: Double, val y: Double) {
     init { require(x.isFinite() && y.isFinite()) }
 }
 /** Coordinates are in millimetres relative to the layer origin. */
-data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>, val handles:Map<CutNode,Handles> = emptyMap(), val open:Set<Int> = emptySet()) {
+data class CutOutline(val offsetMm: Double, val sampleMm: Double, val loops: List<List<DocPoint>>, val handles:Map<CutNode,Handles> = emptyMap(), val open:Set<Int> = emptySet(),
+    val recipe:OffsetStack?=null,val fillCount:Int=loops.size) {
     init {
         require(offsetMm.isFinite() && sampleMm.isFinite() && sampleMm >= 0)
+        require(fillCount in 1..loops.size)
         require(open.all{it in loops.indices})
         require(handles.keys.all{it.loop in loops.indices && it.index in loops[it.loop].indices})
         require(loops.isNotEmpty() && loops.all { it.size >= 3 })

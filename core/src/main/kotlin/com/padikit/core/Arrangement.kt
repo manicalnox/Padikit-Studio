@@ -55,7 +55,7 @@ fun Layer.anchored(ax:Double,ay:Double,px:Double,py:Double,w:Double,h:Double,ang
     if(locked)return this
     val changed=width!=w||height!=h
     require(!changed||kind!=ShapeKind.CUT_PATH){"Use Edit points to change a cut-only layer"}
-    val next=copy(width=w,height=h,rotation=normalizedAngle(angle),cut=if(changed)null else cut)
+    val next=copy(width=w,height=h,rotation=normalizedAngle(angle),cut=scaledCut(w,h))
     val at=next.localToWorld(DocPoint(w*ax,h*ay))
     return next.copy(x=next.x+px-at.x,y=next.y+py-at.y)
 }

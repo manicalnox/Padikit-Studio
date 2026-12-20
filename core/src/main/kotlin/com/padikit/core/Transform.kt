@@ -19,7 +19,7 @@ fun Layer.worldToLocal(p:DocPoint):DocPoint {
         height/2+(xx*sin(a)+yy*cos(a))*(if(flipY)-1 else 1))
 }
 fun Layer.corners()=listOf(DocPoint(0.0,0.0),DocPoint(width,0.0),DocPoint(width,height),DocPoint(0.0,height)).map{localToWorld(it)}
-/** Gesture updates about the object's center. Resizing discards old physical offsets; rotations preserve paths. */
+/** Gesture updates about the object's center. Preview resized contours. Rebuild physical offsets on commit. */
 fun Layer.gesture(dx:Double,dy:Double,scale:Double,turn:Double):Layer {
     if(locked||!visible)return this
     require(dx.isFinite()&&dy.isFinite()&&scale.isFinite()&&scale>0&&turn.isFinite())
@@ -27,7 +27,7 @@ fun Layer.gesture(dx:Double,dy:Double,scale:Double,turn:Double):Layer {
     val nw=(width*f).coerceIn(0.1,100000.0);val nh=(height*f).coerceIn(0.1,100000.0)
     val changed=abs(nw-width)>1e-7||abs(nh-height)>1e-7
     return copy(x=x+dx+(width-nw)/2,y=y+dy+(height-nh)/2,width=nw,height=nh,
-        rotation=normalizedAngle(rotation+turn),cut=if(changed)null else cut)
+        rotation=normalizedAngle(rotation+turn),cut=if(changed)scaledCut(nw,nh) else cut)
 }
 /** Drag a bottom-right local resize handle with its opposite corner anchored. */
 fun Layer.resizeCorner(target:DocPoint):Layer {
@@ -39,7 +39,7 @@ fun Layer.resizeCorner(target:DocPoint):Layer {
     } else local.x.coerceIn(0.1,100000.0)
     val nh=if(aspectLocked)(nw*height/width).coerceIn(0.1,100000.0) else local.y.coerceIn(0.1,100000.0)
     val anchor=localToWorld(DocPoint(0.0,0.0))
-    val next=copy(width=nw,height=nh,cut=if(abs(nw-width)<1e-8&&abs(nh-height)<1e-8)cut else null)
+    val next=copy(width=nw,height=nh,cut=scaledCut(nw,nh))
     val after=next.localToWorld(DocPoint(0.0,0.0))
     return next.copy(x=next.x+anchor.x-after.x,y=next.y+anchor.y-after.y)
 }

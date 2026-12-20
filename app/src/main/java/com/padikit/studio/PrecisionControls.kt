@@ -56,7 +56,7 @@ internal fun PrecisionFields(l:Layer,dpi:Int,apply:(Layer)->Unit){
         }
     }
     OutlinedTextField(vals[4],{v->vals=vals.take(4)+v},label={Text("Rotation °")},singleLine=true,modifier=Modifier.fillMaxWidth())
-    if(l.cut!=null)FlowEmpty("Changing width or height clears this cut. Regenerate it after resizing.")
+    if(l.cut!=null)FlowEmpty("Edited paths scale with artwork. Precision offsets keep their distance.")
     if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
     Button(onClick={runCatching{
         val v=vals.map{it.toDouble()}
@@ -72,19 +72,24 @@ internal data class StickerStyle(val distance:Double,val corner:Corner,val miter
     }
 }
 @Composable
-internal fun VectorOffsetDialog(l:Layer,close:()->Unit,apply:(StickerStyle,Boolean)->Unit){
+internal fun VectorOffsetDialog(l:Layer,close:()->Unit,apply:(StickerStyle,Boolean,List<Double>)->Unit){
     val context=LocalContext.current
     val prefs=remember{context.getSharedPreferences("sticker-styles",0)}
     var names by remember{mutableStateOf(prefs.all.keys.sorted())}
     var name by remember{mutableStateOf("")}
     var distance by remember{mutableStateOf("2")}
+    var extra by remember{mutableStateOf("")}
+    val more=runCatching{if(extra.isBlank())emptyList<Double>() else extra.split(",").map{it.trim().toDouble()}}.getOrNull()
+    val distances=distance.toDoubleOrNull()?.let{d->more?.let{listOf(d)+it}}?.takeIf{ds->
+        ds.size<=12&&ds.all{it in -50.0..50.0}&&ds.distinct().size==ds.size
+    }
     var corner by remember{mutableStateOf(Corner.Round)}
     var miter by remember{mutableStateOf("3")}
     var holes by remember{mutableStateOf(false)}
     var border by remember{mutableStateOf(l.borderArgb)}
     var gap by remember{mutableStateOf("3")}
     val native=l.kind in listOf(ShapeKind.RECTANGLE,ShapeKind.ELLIPSE,ShapeKind.STAR,ShapeKind.TRIANGLE)
-    var useCut by remember{mutableStateOf(!native&&l.cut!=null)}
+    var useCut by remember{mutableStateOf(!native&&l.cut!=null&&l.cut?.recipe==null)}
     val style=runCatching{StickerStyle(distance.toDouble(),corner,miter.toDouble(),holes,border,gap.toDouble()).also{
         require(it.distance in -50.0..50.0&&it.miter in 1.0..20.0&&it.gap in 0.0..500.0)
     }}.getOrNull()
@@ -97,11 +102,14 @@ internal fun VectorOffsetDialog(l:Layer,close:()->Unit,apply:(StickerStyle,Boole
                 val st=StickerStyle.decode(prefs.getString(n,null)!!)
                 name=n;distance=st.distance.toString();corner=st.corner;miter=st.miter.toString();holes=st.holes;border=st.border;gap=st.gap.toString()
             }
-            if(l.cut!=null&&l.kind!=ShapeKind.CUT_PATH)Row(verticalAlignment=Alignment.CenterVertically){
+            if(l.cut!=null&&l.kind!=ShapeKind.CUT_PATH&&l.cut?.recipe==null)Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(useCut,{useCut=it});Text("Offset current cut")
             }
             FlowEmpty(if(useCut)"Distance is added to the current cut." else if(native)"Uses the original shape." else "Uses a sampled artwork trace.")
             OutlinedTextField(distance,{distance=it},label={Text("mm · negative for inset")},singleLine=true)
+            OutlinedTextField(extra,{extra=it},label={Text("Additional offsets (mm)")},placeholder={Text("1, 3, 5")},singleLine=true)
+            if(distances==null)Text("Use up to 12 distinct distances from −50 to 50 mm.",color=MaterialTheme.colorScheme.error)
+            else Text("From the same edge · "+distances.sorted().joinToString(" / ")+" mm",style=MaterialTheme.typography.bodySmall)
             FlowActions{Corner.entries.forEach{c->FlowPill(c.name,c==corner){corner=c}}}
             if(corner==Corner.Miter)OutlinedTextField(miter,{miter=it},label={Text("Miter limit (1–20)")},singleLine=true)
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(holes,{holes=it});Text("Keep holes")}
@@ -116,7 +124,7 @@ internal fun VectorOffsetDialog(l:Layer,close:()->Unit,apply:(StickerStyle,Boole
             }
             if(style==null)Text("Use ±50 mm or less, a 1–20 miter limit and a 0–500 mm gap.",color=MaterialTheme.colorScheme.error)
         }
-    },confirmButton={Button(onClick={apply(style!!,useCut)},enabled=style!=null){Text("Apply")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    },confirmButton={Button(onClick={apply(style!!,useCut,distances!!)},enabled=style!=null&&distances!=null){Text("Apply")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable

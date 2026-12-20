@@ -23,7 +23,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
     }
     private fun outlines(cut:CutOutline,guide:Boolean=false):Path=Path().apply{
         fillType=Path.FillType.EVEN_ODD
-        cut.flattened().forEachIndexed{i,pts->if(guide||i !in cut.open)addPath(path(pts,i !in cut.open))}
+        cut.flattened().forEachIndexed{i,pts->if(guide||(i<cut.fillCount&&i !in cut.open))addPath(path(pts,i !in cut.open))}
     }
     fun drawDocument(canvas:Canvas,doc:StudioDocument,pxPerMm:Double,preview:Boolean,
                      transparent:Boolean=false,guides:Boolean=false){

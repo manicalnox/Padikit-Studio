@@ -1,3 +1,6 @@
+## 2.6.0-beta1
+Added resize, multilayer export and reload assertions. CI pending.
+
 ## 2.5.0-beta1
 Added open path export, simplification and curve persistence regressions. CI pending.
 

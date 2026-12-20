@@ -5,6 +5,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DocumentCodecTest {
+    @Test fun multipleOffsetsSurviveResizeAndReload(){
+        val l=Layer("x","Sticker",ShapeKind.RECTANGLE,5.0,5.0,20.0,10.0)
+        val cut=l.offsetStack(VectorGeometry.source(l),listOf(2.0,-1.0,3.0),Corner.Round,3.0,false)
+        val d=StudioDocument(CanvasSpec(100.0,100.0,UnitOfMeasure.MM),listOf(l.copy(cut=cut)))
+        val saved=DocumentCodec.decode(DocumentCodec.encode(d))
+        assertEquals(d,saved)
+        val resized=saved.setLayer(saved.layers.single().anchored(0.0,0.0,5.0,5.0,40.0,25.0,0.0)).finishResize(saved)
+        val result=requireNotNull(resized.layers.single().cut)
+        assertEquals(1,result.fillCount)
+        assertEquals(listOf(43.0,42.0,39.0),result.loops.map{ring->ring.maxOf{it.x}})
+        assertEquals(3,CutExport.svg(resized).split("<path ").size-1)
+    }
     @Test fun openCurveSurvivesReload(){
         val l=Layer("x","Cut",ShapeKind.RECTANGLE,1.0,2.0,10.0,15.0)
         val cut=CutOutline(0.0,0.0,VectorGeometry.source(l)).smoothAt(CutNode(0,2)).breakAfter(CutNode(0,0))

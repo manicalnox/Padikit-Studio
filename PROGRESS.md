@@ -1,3 +1,6 @@
+## 2.6.0-beta1
+Quick and precision offsets share JTS. Version 5 stores source geometry, distances and printable ring count.
+
 ## 2.5.0-beta1
 Schema 5 records open paths. Closed files still use 3 or 4. SVG and DXF preserve open endpoints.
 

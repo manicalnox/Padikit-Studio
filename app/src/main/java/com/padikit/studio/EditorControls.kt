@@ -92,7 +92,7 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
             if(layer.kind!=ShapeKind.IMAGE)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     listOf(0xFF171717,0xFFFFDE59,0xFFEF5D7F,0xFF6BA9E8,0xFF72B899,0xFFFFFFFF).forEach{c->
-                        OutlinedButton(onClick={onChange(layer.copy(argb=c,cut=null))},enabled=!layer.locked,
+                        OutlinedButton(onClick={onChange(layer.copy(argb=c))},enabled=!layer.locked,
                             modifier=Modifier.size(40.dp),contentPadding=PaddingValues(5.dp)){
                             Box(Modifier.fillMaxSize().background(Color(c.toInt())))
                         }
@@ -134,14 +134,14 @@ internal fun GeometryDialog(layer:Layer,onDismiss:()->Unit,onApply:(Layer)->Unit
             OutlinedTextField(angle,{angle=it},label={Text("Rotation (degrees)")},singleLine=true)
             Text("Opacity ${(opacity*100).roundToInt()}%");Slider(opacity,{opacity=it})
             if(layer.kind==ShapeKind.STROKE)OutlinedTextField(strokeWidth,{strokeWidth=it},label={Text("Line width (mm)")},singleLine=true)
-            if(layer.cut!=null)Text("Resizing clears the previous cut path; generate a new offset afterwards.",style=MaterialTheme.typography.bodySmall)
+            if(layer.cut!=null)Text("Edited contours scale with artwork. Precision offsets retain their millimetres.",style=MaterialTheme.typography.bodySmall)
             if(error)Text("Enter valid geometry.",color=MaterialTheme.colorScheme.error)
         }
     },confirmButton={TextButton(onClick={
         runCatching{
             val nw=w.toDouble();val nh=h.toDouble();val sw=strokeWidth.toDouble()
             layer.copy(name=name.trim(),x=x.toDouble(),y=y.toDouble(),width=nw,height=nh,strokeMm=sw,rotation=normalizedAngle(angle.toDouble()),opacity=opacity.toDouble(),aspectLocked=lock,
-                cut=layer.cut.takeIf{nw==layer.width&&nh==layer.height&&sw==layer.strokeMm})
+                cut=layer.scaledCut(nw,nh).takeIf{sw==layer.strokeMm})
         }.onSuccess(onApply).onFailure{error=true}
     }){Text("Apply")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }

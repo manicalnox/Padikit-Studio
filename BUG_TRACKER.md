@@ -1,3 +1,6 @@
+## 2.6.0-beta1
+Editing points freezes generated offsets as manual paths. Avoid repeated complex resizes on low-memory devices.
+
 ## 2.5.0-beta1
 Verify stylus and palm input on device. Simplification converts the chosen contour to lines. Join reconnects the same contour.
 

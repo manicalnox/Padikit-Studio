@@ -197,9 +197,13 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         }
     }
     fun apply(next:EditorHistory){history=next;save(next.current)}
-    fun commit(next:StudioDocument)=apply(history.record(next))
+    fun commit(next:StudioDocument){
+        val previous=history.current
+        runCatching{next.finishResize(previous)}.onSuccess{apply(history.record(it))}
+            .onFailure{message=it.message?:"Cannot resize these offsets"}
+    }
     fun addLayer(l:Layer){selected=l.id;commit(history.current.add(l));draw=false;drawingCutId=null}
-    fun color(l:Layer,c:Long){commit(doc.setLayer(l.copy(argb=c,cut=null)))}
+    fun color(l:Layer,c:Long){commit(doc.setLayer(l.copy(argb=c)))}
     fun shape(kind:ShapeKind,text:String=""):Layer{
         val c=history.current.canvas
         val w=c.widthMm()*0.48;val h=c.heightMm()*(if(kind==ShapeKind.TEXT)0.20 else 0.42)
@@ -323,7 +327,12 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         mode=next;tool=FlowTool.SELECT;panelExpanded=true;draw=false;navigate=false;drawingCutId=null;save(doc)
     }
     fun runOffset(l:Layer,offset:Double,threshold:Int,holes:Boolean){
-        task("Tracing sticker outline",{renderer.trace(l,offset,threshold,holes)}){cut->
+        task("Tracing sticker outline",{
+            val sample=if(l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE))
+                renderer.trace(l,0.0,threshold,true) else null
+            l.offsetStack(sample?.loops?:VectorGeometry.source(l),listOf(offset),Corner.Round,3.0,holes)
+                .copy(sampleMm=sample?.sampleMm?:0.0)
+        }){cut->
             val current=history.current.layers.find{it.id==l.id} ?: return@task
             commit(history.current.setLayer(current.copy(cut=cut)))
             message="Offset ${cut.offsetMm} mm · trace grid ${"%.2f".format(cut.sampleMm)} mm"
@@ -719,23 +728,25 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     message="Created $operation · original layers hidden"
                 }
             }){id->selected=id;tool=FlowTool.SELECT;panelExpanded=true;draw=false;navigate=false;save(doc);close()}
-            "vectorOffset"->layer?.let{l->VectorOffsetDialog(l,close){st,useCut->
+            "vectorOffset"->layer?.let{l->VectorOffsetDialog(l,close){st,useCut,distances->
                 close()
                 task("Computing offset",{
+                    val prior=l.cut?.recipe
                     val basis=when{
+                        prior!=null->prior.source.map{ring->ring.map{DocPoint(it.x*l.width,it.y*l.height)}}
                         useCut->requireNotNull(l.cut).also{require(it.open.isEmpty()){"Join open paths before offsetting"}}.flattened()
                         l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE)->renderer.trace(l,0.0,32,true).loops
                         else->VectorGeometry.source(l)
                     }
-                    VectorGeometry.offset(basis,st.distance,st.corner,st.miter,st.holes)
+                    l.offsetStack(basis,distances,st.corner,st.miter,st.holes)
                 }){cut->
                     context.getSharedPreferences("sticker-styles-config",0).edit().putFloat("gap",st.gap.toFloat()).apply()
                     commit(doc.setLayer(l.copy(cut=cut,borderArgb=st.border)));guides=true
-                    message="Applied ${st.distance} mm · ${st.corner} · ${cut.loops.size} contours"
+                    message="Applied ${distances.joinToString()} mm · ${st.corner} · ${cut.loops.size} contours"
                 }
             }}
             "cutNodes"->layer?.let{l->if(!l.locked&&l.cut!=null)CutNodeEditor(l,renderer,close){cut->
-                commit(history.current.setLayer(l.copy(cut=cut)));close();message="Cut points updated"
+                commit(history.current.setLayer(l.copy(cut=if(l.cut==cut)cut else cut.copy(recipe=null))));close();message="Cut points updated"
             }}
             "order"->layer?.let{l->AlertDialog(onDismissRequest=close,title={Text("Layer order")},text={
                 Column{listOf(LayerOrder.FRONT to "Bring to front",LayerOrder.FORWARD to "Bring forward",LayerOrder.BACKWARD to "Send backward",LayerOrder.BACK to "Send to back").forEach{(order,label)->
@@ -795,7 +806,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     Output.entries.filter{it!=Output.UPSCALE}.forEach{format->
                         TextButton(onClick={close();export(format)}){Text(format.title+" · "+format.ext.uppercase())}
                     }
-                    Text("PNG uses the canvas DPI. Cut files contain closed cut paths only. Print at actual size.",style=MaterialTheme.typography.bodySmall)
+                    Text("PNG uses the canvas DPI. Open paths export without a closing segment. Print at actual size.",style=MaterialTheme.typography.bodySmall)
                 }
             },confirmButton={TextButton(onClick=close){Text("Close")}})
             "enhance"->layer?.let{l->EnhanceDialog(model,close,{close();modelPicker.launch(arrayOf("*/*"))},

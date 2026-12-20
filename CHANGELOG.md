@@ -1,3 +1,6 @@
+## 2.6.0-beta1
+Generate multiple exterior and inset contours from one normalized source. Regenerate physical offsets at resize commit. Hand-edited paths scale with artwork.
+
 ## 2.5.0-beta1
 Break and rejoin contour ends, simplify a selected contour to lines, and use the S Pen for edits while fingers navigate.
 
