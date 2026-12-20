@@ -48,6 +48,9 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
     var past by remember{mutableStateOf(listOf<CutOutline>())}
     var zoom by remember{mutableFloatStateOf(1f)}
     var pan by remember{mutableStateOf(Offset.Zero)}
+    var penOnly by remember{mutableStateOf(false)}
+    val onlyStylus by rememberUpdatedState(penOnly)
+    var tolerance by remember{mutableDoubleStateOf(.1)}
     var panMode by remember{mutableStateOf(false)}
     var raster by remember{mutableStateOf<TraceRaster?>(null)}
     var error by remember{mutableStateOf("")}
@@ -74,28 +77,30 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                         val before=current
                         var z=currentZoom;var p=currentPan
                         val v=nodeView(size.width.toFloat(),size.height.toFloat(),layer,original,z,p)
-                        var hit:CutNode?=null;var nearest=22.dp.toPx()
-                        if(!currentMode)before.loops.forEachIndexed{i,loop->loop.forEachIndexed{j,pt->
+                        val stylus=down.type==androidx.compose.ui.input.pointer.PointerType.Stylus
+                        val edit=!currentMode&&(!onlyStylus||stylus)
+                        var hit:CutNode?=null;var nearest=if(stylus)10.dp.toPx() else 22.dp.toPx()
+                        if(edit)before.loops.forEachIndexed{i,loop->loop.forEachIndexed{j,pt->
                             val d=(v.screen(pt)-down.position).getDistance()
                             if(d<nearest){nearest=d;hit=CutNode(i,j)}
                         }}
                         var handle:Int?=null
                         val prior=picked
                         val h=prior?.let{before.handles[it]}
-                        if(!currentMode&&prior!=null&&h!=null){
+                        if(edit&&prior!=null&&h!=null){
                             val anchor=before.loops[prior.loop][prior.index]
                             listOf(h.incoming,h.outgoing).forEachIndexed{k,control->
                                 val d=(v.screen(anchor+control)-down.position).getDistance()
                                 if(d<nearest){nearest=d;hit=prior;handle=k}
                             }
                         }
-                        if(!currentMode)selected=hit
+                        if(edit)selected=hit
                         down.consume()
                         var navigating=currentMode||hit==null
                         do{
                             val event=awaitPointerEvent()
                             val held=event.changes.count{it.pressed&&it.previousPressed}
-                            if(held>1){if(!navigating)draft=before;navigating=true}
+                            if(held>1&&!stylus){if(!navigating)draft=before;navigating=true}
                             if(navigating){
                                 val nz=(z*event.calculateZoom()).coerceIn(.5f,32f);val ratio=nz/z
                                 val center=event.calculateCentroid(useCurrent=false)
@@ -124,8 +129,8 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                     drawRect(Color.White,a,androidx.compose.ui.geometry.Size(b.x-a.x,b.y-a.y))
                     raster?.let{r->drawImage(r.bitmap.asImageBitmap(),dstOffset=IntOffset(a.x.roundToInt(),a.y.roundToInt()),
                         dstSize=IntSize((b.x-a.x).roundToInt().coerceAtLeast(1),(b.y-a.y).roundToInt().coerceAtLeast(1)))}
-                    draft.flattened().forEach{loop->
-                        loop.indices.forEach{j->drawLine(Color(0xFFE33259),v.screen(loop[j]),v.screen(loop[(j+1)%loop.size]),2.dp.toPx())}
+                    draft.flattened().forEachIndexed{i,loop->
+                        (0 until (if(i in draft.open)loop.lastIndex else loop.size)).forEach{j->drawLine(Color(0xFFE33259),v.screen(loop[j]),v.screen(loop[(j+1)%loop.size]),2.dp.toPx())}
                     }
                     selected?.let{n->draft.handles[n]?.let{h->
                         val pt=draft.loops[n.loop][n.index]
@@ -145,6 +150,7 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
                     FlowPill("Pan",panMode){panMode=!panMode}
+                    FlowPill("Pen only",penOnly){penOnly=!penOnly;panMode=false}
                     TextButton(onClick={zoom=(zoom/1.25f).coerceAtLeast(.5f)}){Text("−")}
                     Text("${(zoom*100).roundToInt()}%")
                     TextButton(onClick={zoom=(zoom*1.25f).coerceAtMost(32f)}){Text("+")}
@@ -157,9 +163,25 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                     Spacer(Modifier.width(5.dp))
                     FlowPill("Corner",enabled=node!=null&&node in draft.handles){if(node!=null){val before=draft;draft=draft.copy(handles=draft.handles-node);record(before)}}
                     Spacer(Modifier.width(5.dp))
-                    FlowPill("Add after",enabled=node!=null){if(node!=null){val before=draft;draft=draft.insertAfter(node);selected=node.copy(index=node.index+1);record(before)}}
+                    FlowPill("Add after",enabled=node!=null&&(node.loop !in draft.open||node.index<draft.loops[node.loop].lastIndex)){if(node!=null){val before=draft;draft=draft.insertAfter(node);selected=node.copy(index=node.index+1);record(before)}}
                     Spacer(Modifier.width(5.dp))
                     FlowPill("Delete point",enabled=node!=null&&draft.loops[node.loop].size>3){if(node!=null){val before=draft;draft=draft.deleteNode(node);selected=null;record(before)}}
+                    if(node!=null){
+                        val open=node.loop in draft.open
+                        FlowPill(if(open)"Join ends" else "Break after"){
+                            val before=draft
+                            draft=if(open)draft.joinEnds(node.loop) else draft.breakAfter(node)
+                            selected=if(open)node else node.copy(index=draft.loops[node.loop].lastIndex)
+                            error="";record(before)
+                        }
+                        TextButton(onClick={tolerance=when(tolerance){.1->.25;.25->.5;.5->.05;else->.1}}){Text("$tolerance mm")}
+                        FlowPill("Simplify to lines"){
+                            val before=draft
+                            runCatching{draft.simplifyPath(node.loop,tolerance)}.onSuccess{
+                                draft=it;selected=null;error="";record(before)
+                            }.onFailure{error=it.message?:"Cannot simplify"}
+                        }
+                    }
                     if(node!=null&&node in draft.handles){
                         val h=draft.handles.getValue(node)
                         TextButton(onClick={val before=draft;draft=if(h.smooth)draft.copy(handles=draft.handles+(node to h.copy(smooth=false)))else draft.smoothAt(node);record(before)}){
@@ -167,7 +189,7 @@ internal fun CutNodeEditor(layer:Layer,renderer:StudioRenderer,onDismiss:()->Uni
                         }
                     }
                 }
-                if(!compact)Text("${draft.loops.size} contours · ${draft.loops.sumOf{it.size}} points · ${draft.handles.size} curved",style=MaterialTheme.typography.labelMedium)
+                if(!compact)Text("${draft.loops.size} contours · ${draft.open.size} open · ${draft.loops.sumOf{it.size}} points · ${draft.handles.size} curved",style=MaterialTheme.typography.labelMedium)
                 if(!draft.validNodeLoops())Text("Contour must contain distinct points and have non-zero area.",color=MaterialTheme.colorScheme.error)
                 if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
                 Button(onClick={onApply(draft)},enabled=draft.validNodeLoops(),modifier=Modifier.fillMaxWidth()){Text("Apply cut points")}

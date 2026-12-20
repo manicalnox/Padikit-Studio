@@ -723,7 +723,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 close()
                 task("Computing offset",{
                     val basis=when{
-                        useCut->requireNotNull(l.cut).flattened()
+                        useCut->requireNotNull(l.cut).also{require(it.open.isEmpty()){"Join open paths before offsetting"}}.flattened()
                         l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE)->renderer.trace(l,0.0,32,true).loops
                         else->VectorGeometry.source(l)
                     }

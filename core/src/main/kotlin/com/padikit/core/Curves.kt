@@ -18,7 +18,7 @@ fun CutOutline.adjust(n:CutNode,incoming:Boolean,v:DocPoint):CutOutline {
     val next=if(incoming)Handles(v,opposite,h.smooth) else Handles(opposite,v,h.smooth)
     return copy(handles=handles+(n to next))
 }
-fun CutOutline.separate(index:Int)=copy(loops=listOf(loops[index]),
+fun CutOutline.separate(index:Int)=copy(loops=listOf(loops[index]),open=if(index in open)setOf(0)else emptySet(),
     handles=handles.filterKeys{it.loop==index}.mapKeys{it.key.copy(loop=0)})
 fun CutOutline.flattened(tolerance:Double=.015):List<List<DocPoint>> {
     if(handles.isEmpty())return loops
@@ -36,6 +36,7 @@ fun CutOutline.flattened(tolerance:Double=.015):List<List<DocPoint>> {
             segment(a,ab,e,g,depth+1);segment(g,f,cd,d,depth+1)
         }
         ring.forEachIndexed{j,a->
+            if(i in open && j==ring.lastIndex){result.add(a);return@forEachIndexed}
             val next=(j+1)%ring.size;val d=ring[next]
             val u=handles[CutNode(i,j)];val v=handles[CutNode(i,next)]
             if(u==null&&v==null)result.add(a)

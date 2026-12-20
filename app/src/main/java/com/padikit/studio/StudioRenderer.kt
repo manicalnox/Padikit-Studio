@@ -21,9 +21,9 @@ internal class StudioRenderer(private val assets:AssetStore) {
             if(closed)close()
         }
     }
-    private fun outlines(cut:CutOutline):Path=Path().apply{
+    private fun outlines(cut:CutOutline,guide:Boolean=false):Path=Path().apply{
         fillType=Path.FillType.EVEN_ODD
-        cut.flattened().forEach{addPath(path(it,true))}
+        cut.flattened().forEachIndexed{i,pts->if(guide||i !in cut.open)addPath(path(pts,i !in cut.open))}
     }
     fun drawDocument(canvas:Canvas,doc:StudioDocument,pxPerMm:Double,preview:Boolean,
                      transparent:Boolean=false,guides:Boolean=false){
@@ -38,7 +38,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
         }
         if(guides)for(l in doc.layers.filter{it.visible && it.cut!=null}){
             canvas.save();applyLayerTransform(canvas,l)
-            canvas.drawPath(outlines(l.cut!!),Paint(Paint.ANTI_ALIAS_FLAG).apply{
+            canvas.drawPath(outlines(l.cut!!,true),Paint(Paint.ANTI_ALIAS_FLAG).apply{
                 color=Color.RED;style=Paint.Style.STROKE;strokeWidth=(1.4/pxPerMm).toFloat()
             });canvas.restore()
         }

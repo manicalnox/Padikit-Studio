@@ -5,6 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DocumentCodecTest {
+    @Test fun openCurveSurvivesReload(){
+        val l=Layer("x","Cut",ShapeKind.RECTANGLE,1.0,2.0,10.0,15.0)
+        val cut=CutOutline(0.0,0.0,VectorGeometry.source(l)).smoothAt(CutNode(0,2)).breakAfter(CutNode(0,0))
+        val d=StudioDocument(CanvasSpec(50.0,50.0,UnitOfMeasure.MM),listOf(l.copy(cut=cut)))
+        assertEquals(d,DocumentCodec.decode(DocumentCodec.encode(d)))
+    }
     @Test fun roundTripPreservesLayersAndDimensions() {
         val cut=CutOutline(2.0,0.12,listOf(listOf(DocPoint(-2.0,-2.0),DocPoint(18.0,-2.0),DocPoint(18.0,26.0))))
         val doc=StudioDocument(CanvasSpec(86.0,54.0,UnitOfMeasure.MM,600), listOf(

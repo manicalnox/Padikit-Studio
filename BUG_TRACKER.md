@@ -1,3 +1,6 @@
+## 2.5.0-beta1
+Verify stylus and palm input on device. Simplification converts the chosen contour to lines. Join reconnects the same contour.
+
 ## 2.4.0-beta1
 Touching stickers share a mask. Use area selection to isolate them.
 

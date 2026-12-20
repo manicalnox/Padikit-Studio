@@ -26,7 +26,7 @@ object VectorGeometry {
                     DocPoint(w/2*(1+cos(a)*r),h/2*(1+sin(a)*r))
                 })
             }
-            else->requireNotNull(l.cut){"Trace this layer first"}.flattened()
+            else->requireNotNull(l.cut){"Trace this layer first"}.also{require(it.open.isEmpty()){"Join open paths before combining"}}.flattened()
         }
     }
     private fun overlay(a:Geometry,b:Geometry,op:Int):Geometry=OverlayNGRobust.overlay(a,b,op)

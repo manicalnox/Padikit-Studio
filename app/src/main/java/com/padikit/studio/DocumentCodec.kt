@@ -27,6 +27,7 @@ internal object DocumentCodec {
             if(l.vector.isNotEmpty())json.put("vector",JSONArray().apply{l.vector.forEach{put(points(it))}})
             l.cut?.let{c ->
                 json.put("cut",JSONObject().put("offset",c.offsetMm).put("sample",c.sampleMm)
+                    .put("open",JSONArray(c.open.toList()))
                     .put("handles",JSONArray().apply{c.handles.forEach{(node,h)->
                         put(JSONArray().put(node.loop).put(node.index).put(points(listOf(h.incoming,h.outgoing))).put(h.smooth))
                     }})
@@ -34,14 +35,14 @@ internal object DocumentCodec {
             }
             layers.put(json)
         }
-        return JSONObject().put("schema",if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
+        return JSONObject().put("schema",if(document.layers.any{it.cut?.open?.isNotEmpty()==true})5 else if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
             .put("canvas",JSONObject().put("width",canvas.width).put("height",canvas.height)
                 .put("unit",canvas.unit.name).put("dpi",canvas.dpi))
             .put("layers",layers).toString()
     }
     fun decode(raw:String):StudioDocument {
         val root=JSONObject(raw)
-        require(root.getInt("schema") in 1..4){"Unsupported project version"}
+        require(root.getInt("schema") in 1..5){"Unsupported project version"}
         val c=root.getJSONObject("canvas")
         val canvas=CanvasSpec(c.getDouble("width"),c.getDouble("height"),
             UnitOfMeasure.valueOf(c.getString("unit")),c.getInt("dpi"))
@@ -56,7 +57,8 @@ internal object DocumentCodec {
                     handles[CutNode(row.getInt(0),row.getInt(1))]=Handles(pts[0],pts[1],row.getBoolean(3))
                 }}
                 CutOutline(it.getDouble("offset"),it.getDouble("sample"),
-                    List(loops.length()){j->readPoints(loops.getJSONArray(j))},handles)
+                    List(loops.length()){j->readPoints(loops.getJSONArray(j))},handles,
+                    it.optJSONArray("open")?.let{arr->List(arr.length()){j->arr.getInt(j)}.toSet()}?:emptySet())
             }
             Layer(l.getString("id"),l.getString("name"),ShapeKind.valueOf(l.getString("kind")),
                 l.getDouble("x"),l.getDouble("y"),l.getDouble("width"),l.getDouble("height"),

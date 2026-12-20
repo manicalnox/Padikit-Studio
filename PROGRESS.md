@@ -1,3 +1,6 @@
+## 2.5.0-beta1
+Schema 5 records open paths. Closed files still use 3 or 4. SVG and DXF preserve open endpoints.
+
 ## 2.4.0-beta1
 Trace output controls moved above filters. Mask calculation runs in the background.
 

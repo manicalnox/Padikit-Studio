@@ -40,7 +40,7 @@ object SheetLayout {
 object CutExport {
     private fun number(value: Double): String = java.lang.String.format(java.util.Locale.US,"%.6f",value).trimEnd('0').trimEnd('.').let{if(it=="-0")"0" else it}
     private fun polygons(d: StudioDocument) = d.layers.filter{it.visible}.flatMap{l ->
-        l.cut?.flattened().orEmpty().map{loop -> loop.map{l.localToWorld(it)}}
+        l.cut?.flattened().orEmpty().mapIndexed{i,loop -> loop.map{l.localToWorld(it)} to (i !in requireNotNull(l.cut).open)}
     }
     fun svg(d: StudioDocument): String {
         val w=number(d.canvas.widthMm());val h=number(d.canvas.heightMm())
@@ -54,13 +54,15 @@ object CutExport {
                     append("""<path fill="none" stroke="#ff0000" stroke-width="0.1" d="M """)
                     append(xy(ring.first()))
                     for(j in ring.indices){
+                        if(i in cut.open && j==ring.lastIndex)break
                         val k=(j+1)%ring.size;val a=ring[j];val b=ring[k]
                         val u=cut.handles[CutNode(i,j)];val v=cut.handles[CutNode(i,k)]
                         if(u!=null||v!=null){
                             append(" C "+xy(u?.let{a+it.outgoing}?:a)+" "+xy(v?.let{b+it.incoming}?:b)+" "+xy(b))
                         }else if(k!=0)append(" L "+xy(b))
                     }
-                    append(" Z\"/>\n")
+                    if(i !in cut.open)append(" Z")
+                    append("\"/>\n")
                 }
             }
             append("</svg>\n")
@@ -71,9 +73,9 @@ object CutExport {
         fun pair(code: Int,value: Any){append(code);append('\n');append(value);append('\n')}
         pair(0,"SECTION");pair(2,"HEADER");pair(9,"\$ACADVER");pair(1,"AC1015")
         pair(9,"\$INSUNITS");pair(70,4);pair(0,"ENDSEC");pair(0,"SECTION");pair(2,"ENTITIES")
-        for(p in polygons(d)){
+        for((p,closed) in polygons(d)){
             pair(0,"LWPOLYLINE");pair(8,"CUT");pair(100,"AcDbEntity");pair(100,"AcDbPolyline")
-            pair(90,p.size);pair(70,1)
+            pair(90,p.size);pair(70,if(closed)1 else 0)
             for(v in p){pair(10,number(v.x));pair(20,number(d.canvas.heightMm()-v.y))}
         }
         pair(0,"ENDSEC");pair(0,"EOF")

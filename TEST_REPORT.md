@@ -1,3 +1,6 @@
+## 2.5.0-beta1
+Added open path export, simplification and curve persistence regressions. CI pending.
+
 ## 2.4.0-beta1
 Added opaque and transparent two-sticker tests. CI pending.
 

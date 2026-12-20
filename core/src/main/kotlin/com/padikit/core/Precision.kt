@@ -35,6 +35,7 @@ data class CutNode(val loop:Int,val index:Int)
 fun CutOutline.moveNode(node:CutNode,point:DocPoint):CutOutline =
     copy(loops=loops.mapIndexed{i,loop->if(i==node.loop)loop.mapIndexed{j,p->if(j==node.index)point else p} else loop})
 fun CutOutline.insertAfter(node:CutNode):CutOutline {
+    require(node.loop !in open || node.index<loops[node.loop].lastIndex)
     val loop=loops[node.loop];val a=loop[node.index];val b=loop[(node.index+1)%loop.size]
     val next=node.copy(index=(node.index+1)%loop.size)
     val u=handles[node];val v=handles[next]
@@ -55,8 +56,33 @@ fun CutOutline.deleteNode(node:CutNode):CutOutline {
     val shifted=(handles-node).mapKeys{(n,_)->if(n.loop==node.loop&&n.index>node.index)n.copy(index=n.index-1)else n}
     return copy(loops=loops.mapIndexed{i,pts->if(i==node.loop)pts.filterIndexed{j,_->j!=node.index}else pts},handles=shifted)
 }
-fun CutOutline.validNodeLoops():Boolean=loops.all{pts->
-    pts.distinct().size==pts.size && kotlin.math.abs(pts.indices.sumOf{i->
+fun CutOutline.validNodeLoops():Boolean=loops.indices.all{idx->
+    val pts=loops[idx]
+    pts.distinct().size==pts.size && (idx in open || kotlin.math.abs(pts.indices.sumOf{i->
         val a=pts[i];val b=pts[(i+1)%pts.size];a.x*b.y-b.x*a.y
-    })>1e-7
+    })>1e-7)
+}
+
+/** Open the segment following a node. Reorder the remaining path so its endpoints
+ * are first and last, preserving each anchor's relative controls. */
+fun CutOutline.breakAfter(n:CutNode):CutOutline {
+    require(n.loop !in open)
+    val ring=loops[n.loop]
+    val first=(n.index+1)%ring.size
+    val rotated=loops.toMutableList().apply{set(n.loop,ring.drop(first)+ring.take(first))}
+    return copy(loops=rotated,open=open+n.loop,handles=handles.mapKeys{(key,_)->
+        if(key.loop!=n.loop)key else key.copy(index=(key.index-first+ring.size)%ring.size)
+    })
+}
+fun CutOutline.joinEnds(index:Int)=copy(open=open-index)
+
+fun CutOutline.simplifyPath(index:Int,tolerance:Double):CutOutline {
+    require(tolerance.isFinite()&&tolerance>0)
+    val pts=separate(index).flattened(tolerance/4).single()
+    val line=org.locationtech.jts.geom.GeometryFactory().createLineString(
+        (if(index in open)pts else pts+pts.first()).map{org.locationtech.jts.geom.Coordinate(it.x,it.y)}.toTypedArray())
+    val result=org.locationtech.jts.simplify.TopologyPreservingSimplifier.simplify(line,tolerance)
+    val reduced=result.coordinates.map{DocPoint(it.x,it.y)}.let{if(index in open)it else it.dropLast(1)}
+    require(reduced.size>=3 && reduced.size<loops[index].size){"No safe reduction at this tolerance"}
+    return copy(loops=loops.toMutableList().apply{set(index,reduced)},handles=handles.filterKeys{it.loop!=index})
 }

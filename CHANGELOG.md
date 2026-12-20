@@ -1,3 +1,6 @@
+## 2.5.0-beta1
+Break and rejoin contour ends, simplify a selected contour to lines, and use the S Pen for edits while fingers navigate.
+
 ## 2.4.0-beta1
 Preview each detached crop, count stickers and reuse the preview mask. Split pieces leave the original group.
 
