@@ -1,19 +1,25 @@
-# Padikit Studio 2.1 Creative Flow beta
-Native Android project workspace, design, trace and physical print/cut tools. See [device acceptance checklist](docs/V2.1_TEST.md). This beta requires hardware testing.
+# Padikit Studio 2.7 beta
 
-# Padikit-Studio
-Native, offline-first Android graphic design and precision sticker production suite for the Samsung S26 Ultra and Silhouette Cameo 4.
+Android · Creative Flow B · local projects · no internet permission
 
-**2.0.0-beta1 — enhancement beta (V1 stability gates pending).** Offline sticker workflow: create canvas, import transparent artwork/fonts, create shapes/text, draw freehand with stylus-only mode, select and edit layers, generate sampled exterior offsets or hand-drawn cut contours, arrange copies, and export PNG/PDF artwork plus SVG/DXF cutting paths. Save and open editable .padikit archives. Reusable custom fonts, personal size presets, near-white removal and traditional 2x/4x resampling is available in Enhance mode. Enhance mode adds locally imported trusted TFLite models, sharpening, before/after, and original-preserving layers; see docs/MODEL_PACKS.md. Optional interior hole contours and straight-line/45-degree correction added. Precision node tools and true-shape nesting remain planned. See TEST_REPORT.md before production printing.
+## Upgrade safely
 
-## Build
-Install JDK 17, Gradle 8.9, Android SDK platform 35 and build tools 34.0.0. Set ANDROID_HOME or configure Android Studio's SDK location. Sync the root project in Android Studio, or run:
+Export every needed project with **Save editable project** and verify the .padikit archives outside app storage before replacing an installation. The 2.3.0-beta1 debug build has a different certificate. A signed 2.3.0-beta3 or later from this series can update in ascending order. Keep original archives for older apps. Schema 5 documents can include open paths, multiple physical offsets and print marks.
+
+## Test a sheet
+
+1. Import a transparent sticker pack. Select the image and tap **Detach**. Check the count and green boxes. Adjust the threshold or drag a smaller area if two stickers touch. Apply, then check the hidden original in Layers.
+2. Open **Edit points**. Tap a node and choose **Smooth**. Drag the green handles, then try **Break after**, **Join ends** and Undo. The horizontal action row scrolls. Pen only lets fingers navigate while the stylus edits.
+3. Under **Offset → Precision offset**, enter 2 mm and add optional distances such as 1, 3. Each distance produces a separate cutting pass. Check the paths before exporting. Point edits turn generated offsets into manual geometry.
+4. In **Production → Arrange → Auto nest**, pick a gap and margin. Keep a backup and lock fixed items. Each movable layer is placed independently. A failed fit leaves the sheet unchanged. Undo restores a successful arrangement.
+5. Optional experimental print marks reserve three 40 mm corners. Print on plain paper at actual size. Compare against your cutter software before attempting a test cut. The marks print on PDF and PNG only. Leave them off when the receiving software generates its own.
+
+## Build and verification
+
+Install JDK 17, Gradle 8.9, Android SDK 35 and build tools 34.0.0. Set ANDROID_HOME. Run from the repository root.
+
 ```sh
-gradle :core:test :engines:vector:test :app:lintDebug :app:assembleDebug
+gradle :core:test :engines:vector:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
-The CI workflow installs Gradle explicitly; a Gradle wrapper is not included yet. Generate a verified wrapper in the next build-ready environment. APK location: app/build/outputs/apk/debug/. Local compilation is unavailable; see TEST_REPORT.md and GitHub Actions for evidence.
 
-GitHub Actions builds a debug artifact on main/develop pushes, pull requests and manual runs. Debug APK signing is temporary and CI runner keys may change. Do not distribute a production release until a persistent, privately stored signing key and upgrade/migration tests are established. Never place signing secrets in Git.
-
-## Development
-Read MASTER_PLAN.md, ARCHITECTURE.md, ROADMAP.md, PROGRESS.md, BUG_TRACKER.md, CHANGELOG.md and TEST_REPORT.md before changes. See AGENTS.md for the repeatable Proceed workflow.
+CI builds debug APKs. Commits marked [release] also produce unsigned release APKs for private signing. Keep signing material outside Git. See TEST_REPORT.md for verification and BUG_TRACKER.md for hardware gates.

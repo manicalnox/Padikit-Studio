@@ -1,3 +1,6 @@
+# Current scope
+The V2.3–2.7 selection in UPDATE.md supersedes earlier milestone labels. Beta builds verified. Phone and Cameo validation pending. Historical plans follow.
+
 # V2.3–V2.5 approved expansion
 - Priority beta per UPDATE.md. Complete precision, creative image tools and production intelligence in staged milestones; preserve Creative Flow B and offline behavior.
 

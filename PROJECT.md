@@ -1,3 +1,8 @@
 # Padikit Studio
-Offline-first Android Kotlin/Compose sticker editor, Creative Flow B design. Preserve package, artwork, project archives, local autosave, five workspaces, physical geometry and export. Core is pure Kotlin; vector engines independent. Develop branch for beta, main for stable approval. See ARCHITECTURE.md for details.
-Artboard and MainActivity coordinate gestures. TraceStudio uses engines/vector. CutNodeEditor edits core CutOutline. VectorGeometry uses JTS. DocumentCodec handles project versions. StudioRenderer and CutExport handle output.
+
+Offline Android app in Kotlin and Compose. Five Creative Flow B workspaces. Beta work goes to develop. Keep main for approved stable releases.
+
+- MainActivity coordinates commands. Artboard handles viewport and gestures. PrecisionControls and EditorControls expose contextual tools.
+- TraceStudio uses engines/vector. CutNodeEditor edits core CutOutline. Curves and Precision keep control vectors and open paths.
+- VectorGeometry uses JTS. OffsetStack retains normalized source geometry. Nesting handles placement and Registration reserves corners.
+- DocumentCodec reads schemas 1–5. ProjectLibrary autosaves locally. AssetStore writes .padikit archives. StudioRenderer prints artwork and registration marks. CutExport handles SVG and DXF independently.

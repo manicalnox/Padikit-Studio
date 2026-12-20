@@ -1,8 +1,13 @@
-# Approved V2.3–2.7 beta scope
-Audit of develop 9850362 against the 25 selections
-- D01–04, D06–09 exist in Artboard, MainActivity, PrecisionControls and EditorControls. Improve typography and transform consistency.
-- A01–05 exist in TraceMask, TraceStudio and MaskComponents. Improve split feedback, retain source quality and prevent stale previews.
-- B01–03, B06 exist in CutNodeEditor, Curves and VectorGeometry. B04 only during trace. Add editor simplification, B05 open/join and B07 stylus editing.
-- C01–02 use JTS. Add C04 multiple distances and preserve physical spacing through transforms.
-- E01 missing beyond copy grids. F04 missing. Add contour-aware nesting and optional experimental print marks with exclusions.
-Keep offline Creative Flow B, project compatibility and all exports. Physical S Pen and Cameo acceptance remains open. No machine control.
+# V2.3–2.7 · 25 approved selections
+
+Audit baseline 9850362 on develop. Current behavior and verification are in README.md and TEST_REPORT.md.
+
+| IDs | Reused from the baseline | Added or refined |
+| --- | --- | --- |
+| D01–04, D06–09 | Clipped pan/zoom, delete, stack, coordinates, guides, distribution, device fonts | Search, preview, six variants, resizing retains contours |
+| A01–05 | Automatic alpha/tone masks, outer edges, live threshold, detach, component split | Count and bound regions before committing, reuse mask, isolate pieces from groups |
+| B01–07 | Nodes, handles, corners, trace simplification, Boolean operations | Editor simplification, open/rejoin, explicit pen mode, open exports |
+| C01–02, C04 | Signed JTS polygon buffers | Multiple distances, normalized offset source, physical resize |
+| E01, F04 | Rectangular copy grid | Contour nesting, print targets, preview exclusions, export validation |
+
+Device, S Pen and physical print checks remain open. No machine control.

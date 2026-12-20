@@ -1,3 +1,6 @@
+# V2.7 beta
+See PROJECT.md for the current source map. Schema 5 stores print marks, open path indices and normalized offset geometry. Historical milestones follow.
+
 # V2.3 priority editing
 - Core Precision functions operate on existing schema-3 polygon loops and physical production bounds. MaskComponents returns bounded cropped connected components; TraceStudio maps them to source pixels and transformed placement, keeps source. CutNodeEditor edits local polygon coordinates; no Bézier claim or schema migration.
 

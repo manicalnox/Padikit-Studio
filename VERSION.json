@@ -1,1 +1,9 @@
-{"version":"2.7.0-beta1","versionCode":14,"stage":"beta","apkVerified":false,"deviceVerified":false,"visualSmokeVerified":false,"modelVerified":false}
+{
+  "version": "2.7.0-beta1",
+  "versionCode": 14,
+  "stage": "beta",
+  "apkVerified": true,
+  "deviceVerified": false,
+  "visualSmokeVerified": true,
+  "modelVerified": false
+}

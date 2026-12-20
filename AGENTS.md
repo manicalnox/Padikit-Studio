@@ -1,8 +1,7 @@
-# Padikit Studio development instructions
-For "Proceed": read the roadmap, master plan, progress, bug tracker, changelog, architecture and test report. Verify current branch/working tree and latest source before editing. Work on the next unfinished gate, preserve user work and backwards compatibility. Use small, reviewable commits; avoid force pushes and destructive migrations. Use develop for feature changes once initialized, main for approved stable milestones.
-Implement real tools only; label unavailable functionality plainly. Add automated regression tests for all core geometry, document persistence and export changes. Run build/tests/lint and record actual output; never claim device or Cameo tests without evidence.
-Preserve package com.padikit.studio unless user approves change; increment versionCode monotonically. Keep signing keys, customer assets, tokens and local files outside Git; require a private persistent signing process before distributing upgrades. Respect font and model licenses. Do not change repository visibility without explicit request.
-Update PROGRESS.md, BUG_TRACKER.md, CHANGELOG.md and TEST_REPORT.md each milestone, and VERSION.json plus Gradle versions for releases. Report exact commit/build status and limitations. Nico Connect/MCP deferred until requested.
+# Padikit Studio development
 
-For every update, read PROJECT.md, UPDATE.md, PROGRESS.md and AGENTS.md first; read other docs only as needed, inspect relevant code, record checkpoints and keep docs concise.
-For V2.3–2.7 follow the 25 IDs in UPDATE.md. Reuse geometry and renderer functions. Record CI run IDs for shipped betas.
+Read PROJECT.md, UPDATE.md and PROGRESS.md first. For a general “Proceed” also consult ROADMAP, MASTER_PLAN, BUG_TRACKER, CHANGELOG, ARCHITECTURE and TEST_REPORT. Verify branch, working tree and latest source. Inspect relevant modules and reuse existing features. Preserve user work, older projects, offline Creative Flow B and the five workspaces.
+
+Use incremental commits on develop. Reserve main for approved stable milestones. No force pushes, destructive migrations or visibility changes. Keep com.padikit.studio and increase versionCode for releases. Never commit keys, credentials or customer files. Sign upgrades privately with the persistent key. Respect font and model licenses. MCP stays deferred.
+
+Update scope, progress, changelog, bug tracker and test report at milestones. Update VERSION.json and Gradle together. Test geometry, persistence and exports. Run CI build, lint and tests. Record commit and run IDs, distinguish emulator checks from real phones and cutters, and document limitations.
