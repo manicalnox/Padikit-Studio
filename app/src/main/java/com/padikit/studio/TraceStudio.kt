@@ -362,7 +362,8 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                                     val active=if(item==TraceStyle.SPLIT)detaching else style==item
                                     OutlinedButton(onClick={if(!active)choose(item)},modifier=Modifier.weight(1f),
                                         contentPadding=PaddingValues(2.dp),
-                                        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active)c.primaryContainer else Color.Transparent)){
+                                        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active)c.primary else Color.Transparent,
+                                            contentColor=if(active)c.onPrimary else c.primary)){
                                         Text(title,style=MaterialTheme.typography.labelMedium)
                                     }
                                 }
@@ -449,7 +450,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
         }
     }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(6.dp),shape=MaterialTheme.shapes.extraLarge){
+        Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(start=6.dp,end=6.dp,top=6.dp,bottom=32.dp),shape=MaterialTheme.shapes.extraLarge){
             Column(Modifier.padding(horizontal=14.dp,vertical=8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     FlowIcon(R.drawable.cf_trace,null,Modifier.size(24.dp),c.primary)

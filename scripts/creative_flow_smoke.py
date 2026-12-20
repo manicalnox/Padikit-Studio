@@ -80,7 +80,7 @@ def existing_detach():
     tap("Detection");find("Alpha threshold");capture("08b-detection")
     tap("Trace style");tap("Select area")
     x,y,x2,y2=find("Trace preview")
-    shell("input","swipe",str(x+2),str(y+2),str((x+x2)//2),str(y2-2),"600")
+    shell("input","swipe",str(x+(x2-x)//12),str(y+(y2-y)//6),str((x+x2)//2),str(y2-(y2-y)//6),"600")
     find("1 contour");capture("08c-area");tap("Clear");find("2 contours")
     tap("Independent cut layer");tap("Trace Outer Edge");find("Created cut layer",False,tries=12)
     layers=saved()["layers"]
