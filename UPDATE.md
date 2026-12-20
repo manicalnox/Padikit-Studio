@@ -1,3 +1,7 @@
+# V2.8 · Advanced Trace Studio
+
+Audited develop feb6245. Reused TraceMask, MaskComponents, TraceStudio, CutOutline.separate, asset store and history. Added enclosed fill, independent layer placement and a responsive trace panel. Stored workspace IDs, schema and application ID unchanged. No online services or cutter connection.
+
 # V2.3–2.7 · 25 approved selections
 
 Audit baseline 9850362 on develop. Current behavior and verification are in README.md and TEST_REPORT.md.

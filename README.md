@@ -1,10 +1,19 @@
-# Padikit Studio 2.7 beta
+# Padikit Studio 2.8 beta
 
 Android · Creative Flow B · local projects · no internet permission
 
 ## Upgrade safely
 
 Export every needed project with **Save editable project** and verify the .padikit archives outside app storage before replacing an installation. The 2.3.0-beta1 debug build has a different certificate. A signed 2.3.0-beta3 or later from this series can update in ascending order. Keep original archives for older apps. Schema 5 documents can include open paths, multiple physical offsets and print marks.
+
+## Trace Studio
+
+Canva and Cameo are workspace labels. Padikit Studio remains a standalone offline app. Project files still use CREATIVE and STUDIO.
+
+1. Select artwork in Cameo or Hybrid and open **Trace**. In Canva, use Select → Trace. Tap **Select area**, drag a rectangle, then switch between Solid fill and Outline. Clear restores the full image. Pinch to zoom or tap Fit. In Pen only, use the stylus to select and fingers to move the enlarged view.
+2. Under Detection, use Auto for most images, Alpha for transparent artwork, Tone on white or Color to sample a color. Despeckle removes small components. Filters control sample scale, smoothing, edge band and post-trace offset and curves. The preview shows the mask before those final curve and offset adjustments.
+3. **Trace** includes inner cuts. **Outer edge** skips enclosed details. Enable Independent cut layer to move the result separately. Properties → Separate cut contours releases individual loops. Check for duplicate passes if the original already has cuts.
+4. **Detach** defaults to separate stickers. Green boxes show crops. Keep enclosed details preserves interior pixels inside a closed boundary. Turn off Separate stickers to keep a single image. The hidden original stays in Layers. Undo and Redo affect the complete operation.
 
 ## Test a sheet
 

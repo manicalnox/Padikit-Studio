@@ -1,6 +1,6 @@
 # Padikit Studio development
 
-Read PROJECT.md, UPDATE.md and PROGRESS.md first. For a general “Proceed” also consult ROADMAP, MASTER_PLAN, BUG_TRACKER, CHANGELOG, ARCHITECTURE and TEST_REPORT. Verify branch, working tree and latest source. Inspect relevant modules and reuse existing features. Preserve user work, older projects, offline Creative Flow B and the five workspaces.
+Read PROJECT.md, UPDATE.md and PROGRESS.md first. For a general “Proceed” also consult ROADMAP, MASTER_PLAN, BUG_TRACKER, CHANGELOG, ARCHITECTURE and TEST_REPORT. Verify branch, working tree and latest source. Inspect relevant modules and reuse existing features. Preserve user work, older projects, offline Creative Flow B and the five workspaces. Keep CREATIVE and STUDIO storage IDs for Canva and Cameo.
 
 Use incremental commits on develop. Reserve main for approved stable milestones. No force pushes, destructive migrations or visibility changes. Keep com.padikit.studio and increase versionCode for releases. Never commit keys, credentials or customer files. Sign upgrades privately with the persistent key. Respect font and model licenses. MCP stays deferred.
 

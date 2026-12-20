@@ -1,3 +1,6 @@
+## 2.8.0-beta1
+Creative → Canva and Studio → Cameo. Trace in Cameo and Hybrid adds outline preview, pen selection, pinch navigation, enclosed detail preservation and independent cut layers. Separate contours now have individual bounds.
+
 ## 2.7.0-beta1
 Auto nest visible layers with quarter turns, spacing and fixed obstacles. Optional registration targets on PNG and PDF with reserved corner zones.
 

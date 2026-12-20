@@ -1,4 +1,5 @@
 # Current checkpoint
-V2.7 beta on develop. All 25 approved IDs audited in UPDATE.md. Five incremental builds and signed APKs. Package com.padikit.studio. Main unchanged.
 
-Resume with the phone and print checks in README.md. Record device results and inspect only affected modules. Hardware acceptance remains open. Do not promote a stable release without approval.
+V2.8 beta 1 · develop · build 2d3fbf7 · code 15. Engine fec484c. See TEST_REPORT.md for runs and verification. Main unchanged.
+
+Resume with README.md phone checks. Try a transparent PNG, an opaque patterned sheet, a high-resolution A4 image, S Pen selection and a paper test. Keep the hidden source. No physical cutter validation or stable promotion yet.

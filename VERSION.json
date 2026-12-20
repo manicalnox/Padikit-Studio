@@ -2,8 +2,8 @@
   "version": "2.8.0-beta1",
   "versionCode": 15,
   "stage": "beta",
-  "apkVerified": false,
+  "apkVerified": true,
   "deviceVerified": false,
-  "visualSmokeVerified": false,
+  "visualSmokeVerified": true,
   "modelVerified": false
 }

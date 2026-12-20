@@ -1,3 +1,10 @@
+# V2.8 verification
+
+- Engine fec484c · run 50658847842 passed. Layout compilation failed on 3054b32. Fixed the height scope on 9e0739c · run 50659336226 passed build and tests. The swipe missed the rounded corner in the emulator test. Adjusted the test coordinates, selected style contrast and bottom gesture clearance in 2d3fbf7.
+- Run 50660350418 built debug and release. 63 tests passed (37 core, 17 vector, 9 app), none skipped. Lint 0 errors, 9 warnings. APK verified for ZIP integrity, com.padikit.studio code 15, same certificate as 2.7, arm64 and x86_64, no internet permission. SHA-256 b39ba04eaa4b9089bc0739ffbfc55485b86a51c1f9102f79d88b67aecb936171.
+- Android 35 emulator job 156322813927 passed. Checked workspace names, day and night editor, zoom, rotation, cut point smoothing, offset, outline and detection controls, one-region selection and clear, independent path, undo/redo, rotated two-sticker detach and original recovery.
+- Hardware still open. Check the pen, large scanned sheets and print dimensions on device. Do not assume cutter compatibility from emulator results.
+
 # V2.3–2.7 verification
 
 | Release | Build commit | GitHub Actions run |
