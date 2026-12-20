@@ -1,3 +1,6 @@
+## 2.3.0-beta3
+Audit completed against 9850362. Preserve existing canvas, layer and alignment controls.
+
 # 2.3.0-beta1 checkpoint
 - Priority source changes implemented; CI 50527448352 passed, APK verified and saved. Phone and cutter validation pending. Remaining milestones in UPDATE.md.
 

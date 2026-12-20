@@ -1,3 +1,6 @@
+## 2.3.0-beta3
+Baseline CI 50529783490 passed. New build pending.
+
 # 2.3.0-beta1
 - Added core tests for layer ordering, locked layers, rotation-aware placement, polygon point insert/move/delete and undo; vector component crop/hole/diagonal tests. CI run 50527448352 succeeded on build commit 3e249b08f3b802a2e9b971f2affbd581acb47403: core/vector/app unit tests, lintDebug, assembleDebug. Artifact 17325856222 SHA-256 verified, APK ZIP integrity/manifest/dex/ARM64 checked. APK SHA-256 6413d839c497d2e820185bfdd78ce8caead910d0d6ffa17aa153ab0c7ee6bed8. No device test performed.
 

@@ -128,10 +128,7 @@ internal class AssetStore(private val context:Context) {
 
     }
     fun typeface(hash:String?,system:String="sans-serif"):Typeface{
-        if(hash==null){
-            val family=system.substringBefore(":");val style=when(system.substringAfter(":", "").trim()){"bold"->Typeface.BOLD;"italic"->Typeface.ITALIC;else->Typeface.NORMAL}
-            return Typeface.create(family,style)
-        }
+        if(hash==null)return systemFace(system)
         fonts.get(hash)?.let{return it}
         val face=Typeface.createFromFile(file(hash))
         fonts.put(hash,face)
@@ -171,4 +168,14 @@ internal class AssetStore(private val context:Context) {
         }}
         return doc
     }
+}
+
+internal fun systemFace(system:String):Typeface {
+    val style=when(system.substringAfter(":", "").trim()){
+        "bold"->Typeface.BOLD
+        "italic"->Typeface.ITALIC
+        "bold italic"->Typeface.BOLD_ITALIC
+        else->Typeface.NORMAL
+    }
+    return Typeface.create(system.substringBefore(":"),style)
 }

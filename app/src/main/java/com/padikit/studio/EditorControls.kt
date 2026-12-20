@@ -202,20 +202,31 @@ internal fun SheetDialog(layer:Layer,onDismiss:()->Unit,defaultGap:Double=3.0,on
 
 @Composable
 internal fun FontDialog(imported:List<Pair<String,String>>,onDismiss:()->Unit,onSelect:(String,String?)->Unit){
+    var query by remember{mutableStateOf("")}
     val families=listOf("sans-serif" to "Sans", "serif" to "Serif", "monospace" to "Monospace",
         "sans-serif-condensed" to "Condensed", "sans-serif-light" to "Light", "sans-serif-medium" to "Medium",
         "sans-serif-black" to "Heavy", "cursive" to "Script (device font)",
         "sans-serif-thin" to "Thin", "sans-serif-condensed-light" to "Condensed light",
         "sans-serif-condensed-medium" to "Condensed medium", "sans-serif-smallcaps" to "Small caps",
         "serif-monospace" to "Serif monospace", "casual" to "Casual", "sans-serif: bold" to "Sans bold",
-        "sans-serif: italic" to "Sans italic", "serif: bold" to "Serif bold", "serif: italic" to "Serif italic")
+        "sans-serif: italic" to "Sans italic", "serif: bold" to "Serif bold", "serif: italic" to "Serif italic",
+        "monospace: bold" to "Mono bold", "monospace: italic" to "Mono italic",
+        "sans-serif-condensed: bold" to "Condensed bold","sans-serif-condensed: italic" to "Condensed italic",
+        "serif: bold italic" to "Serif bold italic","sans-serif: bold italic" to "Sans bold italic")
     AlertDialog(onDismissRequest=onDismiss,title={Text("Font library")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
+            OutlinedTextField(query,{query=it},label={Text("Search fonts")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Device fonts (availability varies)",style=MaterialTheme.typography.titleSmall)
-            families.forEach{(id,name)->TextButton(onClick={onSelect(id,null)}){Text(name)}}
+            families.filter{it.second.contains(query,true)}.forEach{(id,name)->
+                val family=remember(id){androidx.compose.ui.text.font.FontFamily(systemFace(id))}
+                TextButton(onClick={onSelect(id,null)},modifier=Modifier.fillMaxWidth()){
+                    Text(name,Modifier.weight(1f),fontFamily=family)
+                    Text("Aa 12",fontFamily=family,style=MaterialTheme.typography.titleMedium)
+                }
+            }
             if(imported.isNotEmpty()){
                 Text("Imported fonts",style=MaterialTheme.typography.titleSmall)
-                imported.forEach{(hash,name)->TextButton(onClick={onSelect("sans-serif",hash)}){Text(name)}}
+                imported.filter{it.second.contains(query,true)}.forEach{(hash,name)->TextButton(onClick={onSelect("sans-serif",hash)}){Text(name)}}
             }
         }
     },confirmButton={TextButton(onClick=onDismiss){Text("Close")}})

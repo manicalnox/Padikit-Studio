@@ -5,3 +5,4 @@ Preserve package com.padikit.studio unless user approves change; increment versi
 Update PROGRESS.md, BUG_TRACKER.md, CHANGELOG.md and TEST_REPORT.md each milestone, and VERSION.json plus Gradle versions for releases. Report exact commit/build status and limitations. Nico Connect/MCP deferred until requested.
 
 For every update, read PROJECT.md, UPDATE.md, PROGRESS.md and AGENTS.md first; read other docs only as needed, inspect relevant code, record checkpoints and keep docs concise.
+For V2.3–2.7 follow the 25 IDs in UPDATE.md. Reuse geometry and renderer functions. Record CI run IDs for shipped betas.

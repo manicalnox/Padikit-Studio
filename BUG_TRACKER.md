@@ -1,3 +1,6 @@
+## 2.3.0-beta3
+Android may substitute a device font. Check previews on Samsung.
+
 # 2.3.0-beta1 validation
 - Verify split on transparent sticker packs and opaque tone/color masks, rotated/flipped source, point editing, zoom clipping, layer order, device fonts and undo on actual phone. Existing signing and hardware blockers remain. Node curves/boolean geometry not yet implemented.
 

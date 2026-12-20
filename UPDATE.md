@@ -1,5 +1,8 @@
-# Current approved update: V2.3 priority beta
-User approved the 16-feature roadmap and prioritized trace-and-detach and cut-point editing; also requested clipped smooth zoom, pan button, front/back/forward/backward, repositioning, easier delete, more fonts, UI/UX polish.
-- Priority beta: cropped component split, editable polygon cut nodes, layer order, page positioning and nudging, viewport clipping/pan, device font choices, quick delete. Keep schema 3 and original artwork.
-- Remaining V2.3: multi-select/grouping, smart alignment, true vector offsets and Boolean shapes, Bézier node curves, named presets and expanded tracing. V2.4 image masks/adjustment/batch; V2.5 true nesting/quantity/cost/preflight.
-- CI green, debug APK verified; device/S Pen/Cameo and persistent signing still require acceptance; do not imply stable release.
+# Approved V2.3–2.7 beta scope
+Audit of develop 9850362 against the 25 selections
+- D01–04, D06–09 exist in Artboard, MainActivity, PrecisionControls and EditorControls. Improve typography and transform consistency.
+- A01–05 exist in TraceMask, TraceStudio and MaskComponents. Improve split feedback, retain source quality and prevent stale previews.
+- B01–03, B06 exist in CutNodeEditor, Curves and VectorGeometry. B04 only during trace. Add editor simplification, B05 open/join and B07 stylus editing.
+- C01–02 use JTS. Add C04 multiple distances and preserve physical spacing through transforms.
+- E01 missing beyond copy grids. F04 missing. Add contour-aware nesting and optional experimental print marks with exclusions.
+Keep offline Creative Flow B, project compatibility and all exports. Physical S Pen and Cameo acceptance remains open. No machine control.

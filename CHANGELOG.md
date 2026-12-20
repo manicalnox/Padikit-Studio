@@ -1,3 +1,6 @@
+## 2.3.0-beta3
+Search offline fonts and preview six additional variants with the artwork typeface resolver.
+
 # 2.3.0-beta1 — Priority editing
 - Separate connected artwork into cropped image layers with cut paths; retained source. Edit polygon nodes with selection, drag, insert/delete, fit, zoom/pan and local undo. Added layer ordering, page alignment/nudges, viewport clipping, visible pan/quick delete and additional device-font choices.
 - Full precision roadmap pending.
