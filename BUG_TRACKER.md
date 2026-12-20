@@ -1,3 +1,6 @@
+## 2.7.0-beta1
+Heuristic placement cannot guarantee optimal packing. Registration layout is experimental. Validate using a physical sheet before production.
+
 ## 2.6.0-beta1
 Editing points freezes generated offsets as manual paths. Avoid repeated complex resizes on low-memory devices.
 

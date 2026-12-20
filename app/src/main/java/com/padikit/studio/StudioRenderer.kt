@@ -27,6 +27,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
     }
     fun drawDocument(canvas:Canvas,doc:StudioDocument,pxPerMm:Double,preview:Boolean,
                      transparent:Boolean=false,guides:Boolean=false){
+        if(!preview)Registration.validate(doc)
         if(!transparent)canvas.drawColor(Color.WHITE)
         canvas.save()
         canvas.clipRect(0f,0f,doc.canvas.widthMm().toFloat(),doc.canvas.heightMm().toFloat())
@@ -42,13 +43,70 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 color=Color.RED;style=Paint.Style.STROKE;strokeWidth=(1.4/pxPerMm).toFloat()
             });canvas.restore()
         }
+        if(doc.registration)drawRegistration(canvas,doc.canvas,preview)
         canvas.restore()
+    }
+    private fun drawRegistration(canvas:Canvas,sheet:CanvasSpec,preview:Boolean){
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+        if(preview){
+            paint.color=0x24E94966
+            for(zone in Registration.reserved(sheet)){
+                canvas.drawRect(zone.left.toFloat(),zone.top.toFloat(),zone.right.toFloat(),zone.bottom.toFloat(),paint)
+            }
+        }
+        val inset=Registration.inset.toFloat()
+        val right=sheet.widthMm().toFloat()-inset
+        val bottom=sheet.heightMm().toFloat()-inset
+        val arm=Registration.arm.toFloat()
+        val side=Registration.square.toFloat()
+        paint.color=Color.BLACK
+        canvas.drawRect(inset,inset,inset+side,inset+side,paint)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=.5f
+        canvas.drawPath(Path().apply{
+            moveTo(right-arm,inset);lineTo(right,inset);lineTo(right,inset+arm)
+            moveTo(inset,bottom-arm);lineTo(inset,bottom);lineTo(inset+arm,bottom)
+        },paint)
     }
     private fun applyLayerTransform(canvas:Canvas,l:Layer){
         canvas.translate((l.x+l.width/2).toFloat(),(l.y+l.height/2).toFloat())
         canvas.rotate(l.rotation.toFloat())
         canvas.scale(if(l.flipX)-1f else 1f,if(l.flipY)-1f else 1f)
         canvas.translate((-l.width/2).toFloat(),(-l.height/2).toFloat())
+    }
+    /** Cover every nontransparent pixel. Group rows into bands and allow
+     * one pixel of filtering at each edge. Reuse identical image copies. */
+    fun imageBands(doc:StudioDocument):Map<String,List<List<DocPoint>>> {
+        val cache=mutableMapOf<Pair<String,Int>,List<Bounds>>()
+        return doc.layers.filter{it.visible&&it.kind==ShapeKind.IMAGE}.associate{l->
+            val key=requireNotNull(l.asset) to l.whiteThreshold
+            val spans=cache.getOrPut(key){
+                val (w,h)=assets.imageSize(key.first)
+                val image=assets.decode(key.first,w,h,whiteThreshold=key.second)
+                try{
+                    val row=IntArray(w)
+                    val stride=(h+47)/48
+                    (0 until h step stride).mapNotNull{top->
+                        var left=w;var right=0
+                        val bottom=minOf(h,top+stride)
+                        for(y in top until bottom){
+                            image.getPixels(row,0,w,0,y,w,1)
+                            val first=row.indexOfFirst{(it ushr 24)>0}
+                            if(first>=0){
+                                left=minOf(first,left)
+                                right=maxOf(right,row.indexOfLast{(it ushr 24)>0}+1)
+                            }
+                        }
+                        if(left>=right)null else Bounds(maxOf(0,left-1).toDouble()/w,maxOf(0,top-1).toDouble()/h,
+                            minOf(w,right+1).toDouble()/w,minOf(h,bottom+1).toDouble()/h)
+                    }
+                }finally{image.recycle()}
+            }
+            l.id to spans.map{b->
+                val x=b.left*l.width;val y=b.top*l.height;val r=b.right*l.width;val bottom=b.bottom*l.height
+                listOf(DocPoint(x,y),DocPoint(r,y),DocPoint(r,bottom),DocPoint(x,bottom))
+            }
+        }
     }
     fun localRaster(l:Layer,maxSide:Int=720):TraceRaster{
         val sample=maxOf(l.width,l.height)/maxSide.coerceIn(160,1200)
@@ -170,6 +228,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
         }finally{pdf.close()}
     }
     fun validateCuts(doc:StudioDocument) {
+        Registration.validate(doc)
         val layers=doc.layers.filter{it.visible && it.cut!=null}
         require(layers.isNotEmpty()){"Generate a cut path first"}
         require(layers.all{l->l.cut!!.flattened().flatten().all{p->

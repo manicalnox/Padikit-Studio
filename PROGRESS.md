@@ -1,3 +1,6 @@
+## 2.7.0-beta1
+Production > Arrange. Nested layouts are one undo step. Toggle print marks off for normal exports.
+
 ## 2.6.0-beta1
 Quick and precision offsets share JTS. Version 5 stores source geometry, distances and printable ring count.
 

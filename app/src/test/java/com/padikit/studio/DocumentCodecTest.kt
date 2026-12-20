@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DocumentCodecTest {
+    @Test fun marksAreDocumentSettings(){
+        val d=StudioDocument(CanvasSpec(210.0,297.0,UnitOfMeasure.MM),registration=true)
+        assertEquals(d,DocumentCodec.decode(DocumentCodec.encode(d)))
+    }
     @Test fun multipleOffsetsSurviveResizeAndReload(){
         val l=Layer("x","Sticker",ShapeKind.RECTANGLE,5.0,5.0,20.0,10.0)
         val cut=l.offsetStack(VectorGeometry.source(l),listOf(2.0,-1.0,3.0),Corner.Round,3.0,false)

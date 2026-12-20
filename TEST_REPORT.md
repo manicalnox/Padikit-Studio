@@ -1,3 +1,6 @@
+## 2.7.0-beta1
+Added corner, lock, gap, rotation, interlocking, persistence, SVG and DXF checks. Visual workflow requested.
+
 ## 2.6.0-beta1
 Added resize, multilayer export and reload assertions. CI pending.
 

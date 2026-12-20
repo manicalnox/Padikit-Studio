@@ -30,7 +30,7 @@ object VectorGeometry {
         }
     }
     private fun overlay(a:Geometry,b:Geometry,op:Int):Geometry=OverlayNGRobust.overlay(a,b,op)
-    private fun area(loops:List<List<DocPoint>>):Geometry {
+    internal fun area(loops:List<List<DocPoint>>):Geometry {
         require(loops.isNotEmpty()&&loops.size<=2048&&loops.sumOf{it.size.toLong()}<=200000){"Simplify the outline or remove small specks first"}
         var pieces=loops.map{ring->
             val coords=(ring+ring.first()).map{Coordinate(it.x,it.y)}.toTypedArray()

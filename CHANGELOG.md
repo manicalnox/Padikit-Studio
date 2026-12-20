@@ -1,3 +1,6 @@
+## 2.7.0-beta1
+Auto nest visible layers with quarter turns, spacing and fixed obstacles. Optional registration targets on PNG and PDF with reserved corner zones.
+
 ## 2.6.0-beta1
 Generate multiple exterior and inset contours from one normalized source. Regenerate physical offsets at resize commit. Hand-edited paths scale with artwork.
 

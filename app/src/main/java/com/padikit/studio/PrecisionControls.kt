@@ -196,3 +196,30 @@ internal fun LayerLab(doc:StudioDocument,initial:String?,renderer:StudioRenderer
         }
     }
 }
+
+@Composable
+internal fun NestDialog(doc:StudioDocument,close:()->Unit,apply:(Double,Double,Boolean,Boolean)->Unit){
+    var margin by remember{mutableStateOf("5")}
+    var gap by remember{mutableStateOf("3")}
+    var rotate by remember{mutableStateOf(true)}
+    var marks by remember{mutableStateOf(doc.registration)}
+    val m=margin.toDoubleOrNull()
+    val g=gap.toDoubleOrNull()
+    val count=doc.layers.count{it.visible&&!it.locked}
+    AlertDialog(onDismissRequest=close,title={Text("Auto nest")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("$count movable layers · ${doc.canvas.flowSize()}",style=MaterialTheme.typography.titleSmall)
+            Text("Each visible layer is a separate item. Lock artwork that must stay in place. Transparent images use occupied bands. Text keeps its full frame.")
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedTextField(margin,{margin=it},label={Text("Margin mm")},modifier=Modifier.weight(1f),singleLine=true)
+                OutlinedTextField(gap,{gap=it},label={Text("Gap mm")},modifier=Modifier.weight(1f),singleLine=true)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(rotate,{rotate=it});Text("Allow quarter turns")}
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(marks,{marks=it});Text("Reserve print marks")}
+            if(marks)FlowEmpty("Experimental · three 40 mm corner zones. Print at 100% and check alignment on scrap before production.")
+            if(count==0)Text("Unlock a visible layer first.")
+        }
+    },confirmButton={Button(enabled=count>0&&m!=null&&g!=null&&m in 0.0..500.0&&g in 0.0..500.0,
+        onClick={apply(m!!,g!!,rotate,marks)}){Text("Arrange sheet")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}

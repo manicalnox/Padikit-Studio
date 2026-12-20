@@ -63,7 +63,7 @@ def edit_point():
     doc=saved()
     assert doc["schema"]==4 and len(doc["layers"][0]["cut"]["handles"])==1
     tap("Undo")
-    assert saved()["schema"]==3
+    assert saved()["schema"]==5 and saved()["layers"][0]["cut"]["offsetStack"]["distances"]==[2]
 def existing_detach():
     # A disposable transparent PNG with two disconnected filled rectangles.
     shell("am","force-stop",PKG)

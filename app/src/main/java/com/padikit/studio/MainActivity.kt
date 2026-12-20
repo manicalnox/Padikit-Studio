@@ -526,6 +526,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 FlowTool.ARRANGE->{
                     FlowEmpty(doc.canvas.flowSize()+" · ${doc.canvas.dpi} DPI")
                     FlowActions{
+                        FlowPill("Auto nest"){dialog="nest"}
+                        FlowPill("Print marks",doc.registration){
+                            commit(doc.copy(registration=!doc.registration))
+                            message=if(!doc.registration)"Experimental marks · test before cutting" else "Print marks off"
+                        }
                         FlowPill("Arrange copies",enabled=canEdit){dialog="sheet"}
                         FlowPill("Paper size"){dialog="size"}
                         FlowPill(if(guides)"Hide cut guides"else"Show cut guides"){guides=!guides}
@@ -784,8 +789,20 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             "offset"->layer?.let{l->OffsetDialog(l,close){offset,threshold,holes->
                 close();runOffset(l,offset,threshold,holes)
             }}
+            "nest"->NestDialog(doc,close){margin,gap,rotate,marks->
+                close()
+                task("Arranging visible artwork",{
+                    Nesting.arrange(doc.copy(registration=marks),margin,gap,rotate,renderer.imageBands(doc))
+                }){arranged->
+                    commit(arranged);guides=true
+                    message="Sheet arranged · Undo restores previous positions"
+                }
+            }
             "sheet"->layer?.let{l->SheetDialog(l,close,context.getSharedPreferences("sticker-styles-config",0).getFloat("gap",3f).toDouble()){sheet,margin,gap,qty->
-                runCatching{SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}}
+                runCatching{
+                    val grid=SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}
+                    if(doc.registration)Nesting.arrange(grid.copy(registration=true),margin,gap,false,renderer.imageBands(grid)) else grid
+                }
                     .onSuccess{selected=null;commit(it);close()}.onFailure{message=it.message ?: "Layout failed";close()}
             }}
             "project"->AlertDialog(onDismissRequest=close,title={Text("Project files")},text={

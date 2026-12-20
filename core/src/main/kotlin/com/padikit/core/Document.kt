@@ -89,7 +89,7 @@ data class Layer(
     }
 }
 
-data class StudioDocument(val canvas: CanvasSpec, val layers: List<Layer> = emptyList()) {
+data class StudioDocument(val canvas: CanvasSpec, val layers: List<Layer> = emptyList(), val registration:Boolean=false) {
     init { require(layers.map { it.id }.distinct().size == layers.size) }
     /** Bottom-to-top stack, including locked layers so they remain selectable. */
     fun hit(x: Double, y: Double): Layer? =

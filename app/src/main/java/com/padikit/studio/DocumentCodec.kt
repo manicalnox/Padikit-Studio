@@ -38,7 +38,7 @@ internal object DocumentCodec {
             }
             layers.put(json)
         }
-        return JSONObject().put("schema",if(document.layers.any{it.cut?.open?.isNotEmpty()==true||it.cut?.recipe!=null||it.cut?.fillCount!=it.cut?.loops?.size})5 else if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
+        return JSONObject().put("registration",document.registration).put("schema",if(document.registration)5 else if(document.layers.any{it.cut?.open?.isNotEmpty()==true||it.cut?.recipe!=null||it.cut?.fillCount!=it.cut?.loops?.size})5 else if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
             .put("canvas",JSONObject().put("width",canvas.width).put("height",canvas.height)
                 .put("unit",canvas.unit.name).put("dpi",canvas.dpi))
             .put("layers",layers).toString()
@@ -80,6 +80,6 @@ internal object DocumentCodec {
                 opacity=l.optDouble("opacity",1.0),aspectLocked=l.optBoolean("aspectLocked",true),
                 groupId=if(l.isNull("group"))null else l.getString("group"),
                 vector=l.optJSONArray("vector")?.let{arr->List(arr.length()){j->readPoints(arr.getJSONArray(j))}}?:emptyList())
-        })
+        },root.optBoolean("registration",false))
     }
 }
