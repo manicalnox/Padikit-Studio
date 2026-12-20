@@ -461,6 +461,7 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                     FlowIconButton(R.drawable.cf_close,"Close trace",onDismiss)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+                    val availableHeight=maxHeight
                     if(maxWidth>=660.dp){
                         Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
                             viewport(Modifier.weight(1f).fillMaxHeight())
@@ -468,8 +469,8 @@ internal fun TraceStudioDialog(layer:Layer,renderer:StudioRenderer,onDismiss:()-
                         }
                     }else{
                         Column(Modifier.fillMaxSize()){
-                            if(maxHeight>330.dp)viewport(Modifier.weight(1f).fillMaxWidth())
-                            controls(Modifier.weight(if(maxHeight<560.dp)1.32f else 1.08f).fillMaxWidth())
+                            if(availableHeight>330.dp)viewport(Modifier.weight(1f).fillMaxWidth())
+                            controls(Modifier.weight(if(availableHeight<560.dp)1.32f else 1.08f).fillMaxWidth())
                         }
                     }
                 }
