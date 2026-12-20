@@ -10,7 +10,7 @@ data class TraceOptions(
     val source:TraceSource=TraceSource.ALPHA,
     val threshold:Int=32,val color:Int=0xFF000000.toInt(),val tolerance:Int=40,
     val area:TraceArea=TraceArea(),val despeckle:Int=0,val smooth:Int=0,val edge:Int=0,
-    val seedX:Double?=null,val seedY:Double?=null,val single:Boolean=false
+    val seedX:Double?=null,val seedY:Double?=null,val single:Boolean=false,val fillEnclosed:Boolean=false
 ){
     init {require(threshold in 1..255&&tolerance in 0..255&&despeckle in 0..5000&&smooth in 0..4&&edge in 0..4)}
 }
@@ -54,6 +54,18 @@ object TraceMask {
                 mask=next
             }
         }
+        // Seal enclosed gaps before despeckling. Keep background connected to
+        // the image or selection boundary, even when the object touches it.
+        if(o.fillEnclosed) {
+            val exterior=BooleanArray(mask.size)
+            val queue=IntArray(mask.size)
+            fun flood(i:Int){
+                if(!mask[i]&&!exterior[i])component(mask,w,h,i,exterior,queue)
+            }
+            for(x in 0 until w){ flood(x); flood((h-1)*w+x) }
+            for(y in 0 until h){ flood(y*w); flood(y*w+w-1) }
+            for(i in mask.indices)mask[i]=!exterior[i]
+        }
         if(o.despeckle>1){
             val seen=BooleanArray(mask.size);val queue=IntArray(mask.size)
             for(i in mask.indices)if(mask[i]&&!seen[i]){
@@ -86,7 +98,7 @@ object TraceMask {
     }
     private fun component(mask:BooleanArray,w:Int,h:Int,seed:Int,seen:BooleanArray,q:IntArray):Int{
         var head=0;var tail=1;q[0]=seed;seen[seed]=true
-        fun visit(i:Int){if(mask[i]&&!seen[i]){seen[i]=true;q[tail++]=i}}
+        fun visit(i:Int){if(mask[i]==mask[seed]&&!seen[i]){seen[i]=true;q[tail++]=i}}
         while(head<tail){
             val i=q[head++];val x=i%w;val y=i/w
             if(x>0)visit(i-1);if(x<w-1)visit(i+1);if(y>0)visit(i-w);if(y<h-1)visit(i+w)
