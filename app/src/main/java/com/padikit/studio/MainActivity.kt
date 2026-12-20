@@ -320,6 +320,9 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         })
     }
     fun activate(next:FlowTool){
+        if(next==FlowTool.TRACE && layer!=null && !layer.locked && layer.kind!=ShapeKind.CUT_PATH){
+            dialog="trace";return
+        }
         if(next==tool&&panelExpanded){panelExpanded=false;return}
         tool=next;panelExpanded=true;draw=next==FlowTool.DRAW;navigate=false;drawingCutId=null
     }
@@ -373,7 +376,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             FlowIconButton(R.drawable.cf_rotate,"Transform layer",{dialog="geometry"},enabled=canEdit)
                         }
                         FlowActions{
-                            FlowPill("Trace",enabled=canTrace){dialog="trace"}
+                            if(FlowTool.TRACE !in mode.flowTools())FlowPill("Trace",enabled=canTrace){dialog="trace"}
                             FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                             FlowPill("Edit points",enabled=canEdit&&layer.cut!=null){dialog="cutNodes"}
                             FlowPill("Position",enabled=canEdit){dialog="position"}
@@ -396,6 +399,19 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Pan / zoom",navigate){navigate=true;draw=false;drawingCutId=null}
                         FlowPill(if(guides)"Hide cut guides"else"Show cut guides"){guides=!guides}
                         FlowPill("Size"){dialog="size"}
+                    }
+                }
+                FlowTool.TRACE->{
+                    FlowEmpty(when {
+                        layer==null -> "Import an image or select artwork on the canvas."
+                        layer.locked -> "Unlock this layer to trace it."
+                        layer.kind==ShapeKind.CUT_PATH -> "Choose artwork to trace, or edit these points."
+                        else -> layer.name
+                    })
+                    FlowActions{
+                        FlowPill("Import image"){imagePicker.launch(arrayOf("image/*"))}
+                        FlowPill("Open trace",enabled=canTrace){dialog="trace"}
+                        FlowPill("Edit points",enabled=canEdit&&layer?.cut!=null){dialog="cutNodes"}
                     }
                 }
                 FlowTool.DRAW->{
@@ -436,7 +452,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                     FlowActions{
                         FlowPill("Precision offset",enabled=canEdit){dialog="vectorOffset"}
-                        FlowPill("Trace studio",enabled=canTrace){dialog="trace"}
+                        FlowPill("Trace Studio",enabled=canTrace){dialog="trace"}
                         FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                         FlowPill("Advanced",enabled=canTrace){dialog="offset"}
                     }
@@ -631,13 +647,13 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 FlowTool.entries.chunked(3).forEach{group->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                        group.forEach{t->FlowToolTile(t.iconId(),t.label,tool==t,{allTools=false;tool=t;panelExpanded=true;draw=t==FlowTool.DRAW;navigate=false;drawingCutId=null},Modifier.weight(1f))}
+                        group.forEach{t->FlowToolTile(t.iconId(),t.label,tool==t,{allTools=false;activate(t)},Modifier.weight(1f))}
                         repeat(3-group.size){Spacer(Modifier.weight(1f))}
                     }
                 }
                 HorizontalDivider(color=flowLine)
                 FlowActions{FlowPill("Project files"){allTools=false;dialog="project"};FlowPill(if(dark)"Day theme"else"Night theme"){dark=!dark;save(doc);allTools=false}}
-                FlowActions{FlowPill("Properties",enabled=layer!=null){allTools=false;dialog="properties"};FlowPill("Trace studio",enabled=canTrace){allTools=false;dialog="trace"}}
+                FlowActions{FlowPill("Properties",enabled=layer!=null){allTools=false;dialog="properties"};FlowPill("Trace Studio",enabled=canTrace){allTools=false;dialog="trace"}}
             }
         },confirmButton={TextButton(onClick={allTools=false}){Text("Done")}})
         val close={dialog=""}
@@ -695,16 +711,18 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         if((l.cut?.loops?.size ?: 0)>1)TextButton(onClick={
                             val cut=l.cut
                             if(cut!=null){
-                                val separated=cut.loops.mapIndexed{i,points->l.copy(id=UUID.randomUUID().toString(),name="Cut path ${i+1}",kind=ShapeKind.CUT_PATH,
-                                    asset=null,font=null,text="",points=emptyList(),cut=cut.separate(i),vector=emptyList(),groupId=null,borderArgb=0L)}
-                                selected=separated.first().id;commit(doc.copy(layers=doc.layers.map{if(it.id==l.id)it.copy(cut=null)else it}+separated));close()
+                                val separated=l.tracePaths(cut,true)
+                                val kept=if(l.kind==ShapeKind.CUT_PATH)doc.layers.filterNot{it.id==l.id}
+                                    else doc.setLayer(l.copy(cut=null)).layers
+                                selected=separated.first().id;commit(doc.copy(layers=kept+separated));close()
                             }
                         }){Text("Separate cut contours")}
                     }
                 }
             },confirmButton={TextButton(onClick=close){Text("Done")}})}
-            "trace","detach"->layer?.let{l->TraceStudioDialog(l,renderer,close,initialSplit=dialog=="detach"){preview,offset,holes,simplify,style,magnet,soften->
-                close();if(style==TraceStyle.SPLIT){
+            "trace","detach"->layer?.let{l->TraceStudioDialog(l,renderer,close,initialSplit=dialog=="detach"){preview,offset,holes,simplify,style,magnet,soften,independent->
+                close();guides=true;tool=FlowTool.SELECT;draw=false;navigate=false;drawingCutId=null;panelExpanded=true
+                if(style==TraceStyle.SPLIT){
                     task("Separating stickers",{TraceStudio.split(assets,l,preview,offset,simplify).map{if(soften)it.copy(cut=it.cut?.soften())else it}}){pieces->
                         val current=history.current.layers.find{it.id==l.id} ?: return@task
                         val stack=history.current.layers.flatMap{if(it.id==current.id)listOf(it.copy(visible=false))+pieces else listOf(it)}
@@ -716,9 +734,13 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     (if(soften)cut.soften()else cut) to if(style==TraceStyle.DETACH)TraceStudio.detach(assets,l,preview) else null
                 }){(cut,detached)->
                     val current=history.current.layers.find{it.id==l.id} ?: return@task
-                    if(detached==null){commit(history.current.setLayer(current.copy(cut=cut)));message="Trace complete · ${cut.loops.size} closed contours"}
+                    if(independent){
+                        val path=current.tracePaths(cut,false).single()
+                        selected=path.id;commit(history.current.add(path))
+                        message="Created cut layer · ${cut.loops.size} contours"
+                    }else if(detached==null){commit(history.current.setLayer(current.copy(cut=cut)));message="Trace complete · ${cut.loops.size} closed contours"}
                     else{
-                        val new=current.copy(id=UUID.randomUUID().toString(),name=current.name+" · detached",asset=detached,whiteThreshold=0,cut=cut,locked=false,visible=true)
+                        val new=current.copy(id=UUID.randomUUID().toString(),name=current.name+" · detached",asset=detached,whiteThreshold=0,cut=cut,groupId=null,locked=false,visible=true)
                         val stack=history.current.layers.flatMap{if(it.id==current.id)listOf(it.copy(visible=false),new)else listOf(it)}
                         selected=new.id;commit(history.current.copy(layers=stack));message="Detached layer created. Original retained."
                     }

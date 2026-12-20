@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 
 enum class UnitOfMeasure(val label: String) { MM("mm"), CM("cm"), IN("in"), PX("px") }
 enum class Workspace(val label: String) {
-    CREATIVE("Creative"), STUDIO("Studio"), HYBRID("Hybrid"), ENHANCE("Enhance"), PRODUCTION("Production")
+    CREATIVE("Canva"), STUDIO("Cameo"), HYBRID("Hybrid"), ENHANCE("Enhance"), PRODUCTION("Production")
 }
 data class CanvasSpec(val width: Double, val height: Double, val unit: UnitOfMeasure, val dpi: Int = 300) {
     init {

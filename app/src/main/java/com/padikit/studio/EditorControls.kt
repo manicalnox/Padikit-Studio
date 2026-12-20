@@ -99,7 +99,7 @@ internal fun LayerTools(layer:Layer,doc:StudioDocument,onChange:(Layer)->Unit,on
                     }
                 }
             Row(Modifier.horizontalScroll(rememberScrollState())){
-                Button(onClick={onDialog("trace")},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH){Text("Trace studio")}
+                Button(onClick={onDialog("trace")},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH){Text("Trace Studio")}
                 TextButton(onClick={onDialog("offset")},enabled=!layer.locked&&layer.kind!=ShapeKind.CUT_PATH){Text("Quick offset")}
                 TextButton(onClick={onDialog("manualCut")},enabled=!layer.locked){Text("Draw cut")}
                 if(layer.cut!=null){

@@ -75,9 +75,26 @@ def existing_detach():
     src.update(asset=key,rotation=12)
     p=project("fixture-stickers","Split sample","STUDIO",210,297,"MM",[src],int(time.time()*1000),"pack")
     adb("shell","-T",f"run-as {PKG} sh -c 'cat > files/projects/fixture-stickers.json'",data=json.dumps(p).encode())
+    launch();tap("Split sample",False);find("Cameo");tap("Trace")
+    find("Trace Studio");tap("Outline");find("2 contours");capture("08a-outline")
+    tap("Detection");find("Alpha threshold");capture("08b-detection")
+    tap("Trace style");tap("Select area")
+    x,y,x2,y2=find("Trace preview")
+    shell("input","swipe",str(x+2),str(y+2),str((x+x2)//2),str(y2-2),"600")
+    find("1 contour");capture("08c-area");tap("Clear");find("2 contours")
+    tap("Independent cut layer");tap("Trace Outer Edge");find("Created cut layer",False,tries=12)
+    layers=saved()["layers"]
+    assert len(layers)==2 and layers[0]["visible"] and layers[1]["kind"]=="CUT_PATH"
+    assert len(layers[1]["cut"]["loops"])==2
+    tap("Undo");assert len(saved()["layers"])==1
+    tap("Redo");assert len(saved()["layers"])==2
+    tap("Undo")
+    p["modified"]=int(time.time()*1000)
+    shell("am","force-stop",PKG)
+    adb("shell","-T",f"run-as {PKG} sh -c 'cat > files/projects/fixture-stickers.json'",data=json.dumps(p).encode())
     launch();tap("Split sample",False);tap("Detach")
-    find("Yellow = cut mask");capture("08-auto")
-    tap("Detach individual stickers");find("Detached 2 stickers",False,tries=12)
+    find("2 stickers");capture("08-auto")
+    tap("Trace and Detach");find("Detached 2 stickers",False,tries=12)
     layers=saved()["layers"]
     assert len(layers)==3 and not layers[0]["visible"] and layers[0]["asset"]==key
     assert all(l["visible"] and l["cut"]["loops"] and l["rotation"]==12 and l["width"]<83 for l in layers[1:])
@@ -103,7 +120,7 @@ def main():
         tap("Offset");tap("Precision offset");find("Miter");capture("03e-vector-offset")
         tap("Apply");find("Applied 2.0 mm",False,tries=12)
         tap("Collapse panel");capture("04-canvas-expanded")
-        tap("Creative");find("Image");find("Shapes");capture("05-creative-tools")
+        tap("Canva");find("Image");find("Shapes");capture("05-creative-tools")
         tap("More");tap("Night theme");capture("06-editor-night")
         shell("settings","put","system","accelerometer_rotation","0")
         shell("settings","put","system","user_rotation","1");time.sleep(2)

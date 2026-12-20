@@ -36,6 +36,7 @@ internal val flowLine:Color
 
 internal fun FlowTool.iconId():Int=when(this){
     FlowTool.SELECT->R.drawable.cf_select
+    FlowTool.TRACE->R.drawable.cf_trace
     FlowTool.DRAW->R.drawable.cf_pen
     FlowTool.OFFSET->R.drawable.cf_offset
     FlowTool.LAYERS->R.drawable.cf_layers
