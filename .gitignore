@@ -10,3 +10,4 @@ local.properties
 *.aab
 .env
 *.padikit
+.kotlin/

@@ -39,7 +39,7 @@ fun Layer.styled(source:Layer):Layer {
     val changesShape=look.frame!=source.look.frame || (kind==ShapeKind.TEXT &&
         (look.effect!=source.look.effect || look.tracking!=source.look.tracking ||
          font!=source.font || systemFont!=source.systemFont))
-    return copy(argb=source.argb,opacity=source.opacity,look=source.look,
+    return copy(argb=source.argb,borderArgb=source.borderArgb,opacity=source.opacity,look=source.look,
         font=source.font,systemFont=source.systemFont,cut=if(changesShape)null else cut)
 }
 

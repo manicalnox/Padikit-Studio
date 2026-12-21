@@ -102,6 +102,18 @@ def existing_detach():
     restored=saved()["layers"]
     assert len(restored)==1 and restored[0]["asset"]==key and restored[0]["visible"]
     print("Two cropped, rotated stickers and Undo verified")
+    # Return to the original fixture after Undo and exercise the real photo editor.
+    tap("Layers");tap("Pair");tap("Select");tap("Photo")
+    tap("Vivid");find("Strength %");tap("Before");find("Original");tap("Before")
+    capture("10-photo");tap("Apply")
+    assert saved()["layers"][0]["look"][2]==35
+    tap("Quick actions");tap("Print check");find("effective DPI",False);capture("11-print-check");tap("Done")
+    tap("Artboard 01");tap("Duplicate");find("Artboard 02")
+    assert saved()["page"]==1 and saved()["others"][0]["layers"][0]["look"][2]==35
+    tap("Artboard 02");tap("Versions");tap("Save version");find("Restore");capture("12-versions");tap("Done")
+    tap("Quick actions");tap("Full screen");find("Page 2");capture("13-proof");tap("Close")
+    tap("Back to projects");tap("Split sample",False);find("Artboard 02")
+    print("Photo style, print check, duplicate page, checkpoint and resume passed")
 def main():
     try:
         launch();seed();launch()

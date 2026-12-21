@@ -64,6 +64,8 @@ private fun Proof(doc:StudioDocument,renderer:StudioRenderer,mod:Modifier,paths:
 internal fun DesignProof(doc:StudioDocument,renderer:StudioRenderer,layer:Layer?,simulation:Boolean,
                          close:()->Unit,apply:(Layer)->Unit){
     var draft by remember(layer){mutableStateOf(layer)}
+    var preset by remember{mutableStateOf<Look?>(null)}
+    var strength by remember{mutableIntStateOf(100)}
     var before by remember{mutableStateOf(false)}
     var progress by remember{mutableFloatStateOf(0f)}
     var playing by remember{mutableStateOf(simulation)}
@@ -109,14 +111,24 @@ internal fun DesignProof(doc:StudioDocument,renderer:StudioRenderer,layer:Layer?
                             FlowActions{
                                 listOf("Original" to Look(),"Vivid" to Look(4,14,35,0),"Paper" to Look(12,25,-100,0),
                                     "Sunset" to Look(6,9,12,34),"Ice" to Look(8,8,-15,-30)).forEach{(name,v)->
-                                    FlowPill(name){update(v.copy(frame=look.frame,bleed=look.bleed))}
+                                    FlowPill(name,preset==v){
+                                        preset=if(name=="Original")null else v;strength=100
+                                        update(v.copy(frame=look.frame,bleed=look.bleed))
+                                    }
+                                }
+                            }
+                            preset?.let{v->
+                                Dial("Strength %",strength,0..100){n->
+                                    strength=n
+                                    update(look.copy(light=v.light*n/100,contrast=v.contrast*n/100,
+                                        saturation=v.saturation*n/100,warmth=v.warmth*n/100))
                                 }
                             }
                             FlowActions{Look.frames.forEach{f->FlowPill(f,look.frame==f){update(look.copy(frame=f))}}}
-                            Dial("Brightness",look.light){update(look.copy(light=it))}
-                            Dial("Contrast",look.contrast){update(look.copy(contrast=it))}
-                            Dial("Saturation",look.saturation){update(look.copy(saturation=it))}
-                            Dial("Warmth",look.warmth){update(look.copy(warmth=it))}
+                            Dial("Brightness",look.light){preset=null;update(look.copy(light=it))}
+                            Dial("Contrast",look.contrast){preset=null;update(look.copy(contrast=it))}
+                            Dial("Saturation",look.saturation){preset=null;update(look.copy(saturation=it))}
+                            Dial("Warmth",look.warmth){preset=null;update(look.copy(warmth=it))}
                             Dial("Bleed ×0.1 mm",look.bleed,0..50){update(look.copy(bleed=it))}
                             FlowEmpty("${look.bleed/10.0} mm per edge · expands the photo frame. Cut lines stay fixed.")
                         }
@@ -133,7 +145,7 @@ internal fun DesignProof(doc:StudioDocument,renderer:StudioRenderer,layer:Layer?
                             FlowEmpty("Effect color also sets the printed border.")
                         }
                         Dial("Opacity %",(l.opacity*100).roundToInt(),0..100){draft=l.copy(opacity=it/100.0);before=false}
-                        TextButton(onClick={draft=layer;before=false}){Text("Reset changes")}
+                        TextButton(onClick={draft=layer;before=false;preset=null}){Text("Reset changes")}
                     }
                 }
             }
@@ -144,12 +156,13 @@ internal fun DesignProof(doc:StudioDocument,renderer:StudioRenderer,layer:Layer?
 @Composable
 internal fun StackHandle(layer:Layer,doc:StudioDocument,commit:(StudioDocument)->Unit){
     var dy by remember(layer.id){mutableFloatStateOf(0f)}
-    Text(if(dy==0f)"☰" else "${(-dy/130).roundToInt()}",
+    val step=with(androidx.compose.ui.platform.LocalDensity.current){54.dp.toPx()}
+    Text(if(dy==0f)"☰" else "${(-dy/step).roundToInt()}",
         Modifier.pointerInput(doc,layer.id){
             if(!layer.locked)detectDragGesturesAfterLongPress(onDragEnd={
                 val items=doc.layers.toMutableList()
                 val i=items.indexOf(layer)
-                val target=(i-(dy/54.dp.toPx()).roundToInt()).coerceIn(items.indices)
+                val target=(i-(dy/step).roundToInt()).coerceIn(items.indices)
                 dy=0f
                 if(i>=0&&i!=target){items.add(target,items.removeAt(i));commit(doc.copy(layers=items))}
             },onDragCancel={dy=0f}){change,delta->change.consume();dy+=delta.y}
@@ -171,7 +184,8 @@ internal fun LiveOffset(l:Layer,renderer:StudioRenderer,amount:Double?,threshold
     if(outline==null)FlowEmpty(status) else {
         val item=l.copy(cut=outline,visible=true)
         val b=item.productionBounds()
-        val page=CanvasSpec(b.width+6,b.height+6,UnitOfMeasure.MM)
+        val page=runCatching{CanvasSpec(b.width+6,b.height+6,UnitOfMeasure.MM)}.getOrNull()
+        if(page==null){FlowEmpty("Artwork too large for preview");return}
         Proof(StudioDocument(page,listOf(item.copy(x=3-b.left,y=3-b.top))),renderer,Modifier.fillMaxWidth().height(152.dp),true)
     }
 }
@@ -190,7 +204,9 @@ internal fun PageDesk(doc:StudioDocument,id:String,layer:Layer?,close:()->Unit,
     var section by remember{mutableStateOf("Pages")}
     AlertDialog(onDismissRequest=close,title={Text("Project studio")},text={
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
-            FlowActions{listOf("Pages","Brand kit","Versions","Print").forEach{s->FlowPill(s,s==section){section=s;notice=""}}}
+            listOf(listOf("Pages","Brand kit"),listOf("Versions","Print")).forEach{row->
+                FlowActions{row.forEach{s->FlowPill(s,s==section){section=s;notice=""}}}
+            }
             if(notice.isNotBlank())FlowEmpty(notice)
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 when(section){

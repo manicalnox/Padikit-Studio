@@ -104,7 +104,7 @@ internal object TraceStudio {
                 val cropped=p.copy(raster=r.copy(width=island.width,height=island.height),mask=island.mask)
                 val cut=outline(cropped,offset,true,simplify)
                 l.copy(id=java.util.UUID.randomUUID().toString(),name=l.name+" · "+(i+1),
-                    x=center.x-nw/2,y=center.y-nh/2,width=nw,height=nh,asset=generated,whiteThreshold=0,
+                    x=center.x-nw/2,y=center.y-nh/2,width=nw,height=nh,look=l.look.copy(frame="None"),asset=generated,whiteThreshold=0,
                     groupId=null,locked=false,visible=true,cut=cut.copy(loops=cut.loops.map{loop->loop.map{pt->
                         DocPoint(pt.x+island.x*sample-ox,pt.y+island.y*sample-oy)
                     }}))

@@ -379,7 +379,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             FlowIconButton(R.drawable.cf_rotate,"Transform layer",{dialog="geometry"},enabled=canEdit)
                         }
                         FlowActions{
-                            if(canTrace)FlowPill(if(isImage)"Photo" else if(isText)"Effects" else "Opacity"){dialog="look"}
+                            if(canTrace&&layer.visible)FlowPill(if(isImage)"Photo" else if(isText)"Effects" else "Opacity"){dialog="look"}
                             if(FlowTool.TRACE !in mode.flowTools())FlowPill("Trace",enabled=canTrace){dialog="trace"}
                             if(isImage)FlowPill("Detach",enabled=canEdit){dialog="detach"}
                             FlowPill("Edit points",enabled=canEdit&&layer.cut!=null){dialog="cutNodes"}
@@ -471,8 +471,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Advanced",enabled=canTrace){dialog="offset"}
                     }
                     if(canTrace&&layer!=null){
-                        FlowPill("Live offset",previewOffset){previewOffset=!previewOffset}
-                        if(previewOffset)LiveOffset(layer,renderer,amount,quickThreshold.roundToInt(),quickHoles)
+                        FlowActions{
+                            FlowPill("Live offset",previewOffset){previewOffset=!previewOffset}
+                            if(previewOffset)FlowPill("View outline"){dialog="offsetPreview"}
+                        }
+                        if(previewOffset&&dialog!="offsetPreview")LiveOffset(layer,renderer,amount,quickThreshold.roundToInt(),quickHoles)
                     }
                     if(layer?.cut!=null&&layer.kind!=ShapeKind.CUT_PATH)FlowActions{
                         FlowPill("Edit points",enabled=canEdit){dialog="cutNodes"}
@@ -520,7 +523,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Import"){imagePicker.launch(arrayOf("image/*"))}
                         FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
                         FlowPill("Transform",enabled=isImage&&canEdit){dialog="geometry"}
-                        FlowPill("Photo",enabled=isImage&&canEdit){dialog="look"}
+                        FlowPill("Photo",enabled=isImage&&canEdit&&layer?.visible==true){dialog="look"}
                         FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
                     }
                     if(!isImage)FlowEmpty("Import a picture, or select an existing image.")
@@ -529,6 +532,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     FlowActions{
                         FlowPill("Add text"){dialog="addText"}
                         FlowPill("Edit",enabled=isText&&canEdit){dialog="editText"}
+                        FlowPill("Effects",enabled=isText&&canEdit&&layer?.visible==true){dialog="look"}
                         FlowPill("Fonts",enabled=isText&&canEdit){dialog="fonts"}
                         FlowPill("Import font",enabled=isText&&canEdit){fontPicker.launch(arrayOf("*/*"))}
                     }
@@ -554,7 +558,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 FlowTool.ENHANCE,FlowTool.ADJUST->{
                     if(!isImage)FlowEmpty("Select an image to use offline enhancement.")
                     FlowActions{
-                        FlowPill("Photo",enabled=isImage&&canEdit){dialog="look"}
+                        FlowPill("Photo",enabled=isImage&&canEdit&&layer?.visible==true){dialog="look"}
                         FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
                         FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
                         FlowPill("Resample PNG",enabled=isImage){dialog="upscale"}
@@ -587,8 +591,18 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         val canvasContent:@Composable (Modifier)->Unit={mod->
             Column(mod.clipToBounds().background(flowCanvasColor)){
                 Row(Modifier.fillMaxWidth().padding(start=13.dp,end=6.dp,top=4.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(if(mode==Workspace.PRODUCTION)"Print sheet"else"Artboard 01",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
-                    FlowIconButton(R.drawable.cf_more,"Project studio",{dialog="desk"})
+                    Text(if(mode==Workspace.PRODUCTION)"Print sheet"else "Artboard ${(doc.page+1).toString().padStart(2,'0')}",Modifier.weight(1f).clickable{dialog="desk"},style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+                    Box{
+                        var open by remember{mutableStateOf(false)}
+                        FlowIconButton(R.drawable.cf_more,"Quick actions",{open=true})
+                        DropdownMenu(expanded=open,onDismissRequest={open=false}){
+                            listOf("Pages & brand kit" to "desk","Full screen" to "proof",
+                                "Print check" to "check","Simulate cuts" to "simulate").forEach{(label,key)->
+                                DropdownMenuItem(text={Text(label)},onClick={open=false;dialog=key},
+                                    enabled=key!="simulate"||doc.layers.any{it.visible&&it.cut!=null})
+                            }
+                        }
+                    }
                     FlowPill(if(navigate)"Pan on" else "Pan",navigate){navigate=!navigate;draw=false;drawingCutId=null}
                     if(layer!=null)FlowIconButton(R.drawable.cf_trash,"Delete selected layer",{val id=selected;selected=null;if(id!=null)commit(history.current.delete(id))},enabled=canEdit,tint=c.error)
                     FlowIconButton(R.drawable.cf_ruler,"Canvas dimensions",{dialog="size"},tint=c.onSurfaceVariant)
@@ -691,10 +705,20 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         },confirmButton={TextButton(onClick={allTools=false}){Text("Done")}})
         val close={dialog=""}
         fun selectPage(d:StudioDocument){
-            close();view=ProjectView();selected=null;drawingCutId=null;draw=false;navigate=false
+            zoomJob?.cancel();close();view=ProjectView();selected=null;drawingCutId=null;draw=false;navigate=false
             tool=FlowTool.SELECT;apply(history.record(d))
         }
         when(dialog){
+            "offsetPreview"->layer?.let{l->
+                AlertDialog(onDismissRequest=close,title={Text("Live offset")},text={
+                    Column{
+                        LiveOffset(l,renderer,quickOffset.toDoubleOrNull(),quickThreshold.roundToInt(),quickHoles)
+                        val n=(quickOffset.toFloatOrNull()?:2f).takeIf{it.isFinite()}?.coerceIn(0f,50f)?:2f
+                        Text("$n mm")
+                        Slider(n,{quickOffset=((it*10).roundToInt()/10f).toString()},valueRange=0f..50f)
+                    }
+                },confirmButton={TextButton(onClick=close){Text("Done")}})
+            }
             "look","simulate","proof"->DesignProof(doc,renderer,layer.takeIf{dialog=="look"},dialog=="simulate",close){
                 commit(doc.setLayer(it));close()
             }
