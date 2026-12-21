@@ -4,6 +4,6 @@
   "stage": "beta",
   "apkVerified": false,
   "deviceVerified": false,
-  "visualSmokeVerified": false,
+  "visualSmokeVerified": true,
   "modelVerified": false
 }

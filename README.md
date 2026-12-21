@@ -1,10 +1,19 @@
-# Padikit Studio 2.8 beta
+# Padikit Studio 2.9 beta
 
 Android · Creative Flow B · local projects · no internet permission
 
 ## Upgrade safely
 
 Export every needed project with **Save editable project** and verify the .padikit archives outside app storage before replacing an installation. The 2.3.0-beta1 debug build has a different certificate. A signed 2.3.0-beta3 or later from this series can update in ascending order. Keep original archives for older apps. Schema 5 documents can include open paths, multiple physical offsets and print marks.
+
+## Design and print in 2.9
+
+1. Tap the artboard name to manage pages, insert brand samples, or save and restore local versions. The three dots beside Pan open a quick menu with full screen, print checks and cut playback. Saved versions and the brand kit live on this device. Export the editable project to keep a portable copy of all current pages. Keep a separate V2.8 backup because older builds cannot read schema 6.
+2. Select a visible image and choose **Photo**. Choose a preset, adjust strength, then fine-tune brightness, contrast, saturation, warmth and opacity. **Before** shows the saved design. **Apply** records the entire edit in one undo step. Use Enhance for sharpening. A frame changes the silhouette, so trace again after applying one.
+3. For text, open **Effects** to set tracking, outline, shadow, glow or a curved baseline. The color swatches control both effect and printed border. Scroll Select actions sideways to copy and paste a style between layers of the same kind. Hold the Layers handle and drag to reorder.
+4. In selection mode, tap with two fingers to undo or three to redo. Pinch and drag still transform or navigate. In canvas dimensions, enable **Scale artwork to fit** to center all artwork proportionally. Unlock all layers first.
+5. Photo bleed enlarges the entire image frame by up to 5 mm per edge while keeping cut paths fixed. Check coverage on transparent artwork. Use Offset → Live offset → View outline to adjust the distance, then Generate. Precision offset saves named material settings for the gap, border and offset, with no cutter force or speed control.
+6. Run **Print check** on each page. It flags page overflow, registration conflicts, low effective image DPI, open paths and intersecting cut lines. It cannot certify cutter compatibility. **Simulate cuts** animates path order without predicting blade speed or timing. A standalone PDF includes every page. PNG, SVG, DXF and print ZIP use only the active page.
 
 ## Trace Studio
 

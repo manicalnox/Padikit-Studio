@@ -1,3 +1,7 @@
+# V2.9 validation
+- Corrected double masking of split artwork and retention of inactive pages during sheet layout. Version snapshots and brand samples are local only.
+- Check large multi-page project save latency and PDF memory on hardware. Frame bleed scales the photo and may leave transparent gaps. Simulation follows stored paths only. Print one sheet at actual size before production.
+
 # Open validation
 - V2.8 limits split preview to 80 regions and 4 million total crop cells. Thin gaps may close at low scale. Check high-resolution scans and pen input on device.
 - Verify installation, local archive migration and S Pen behavior on the target phone. Old debug signatures differ.

@@ -1,3 +1,6 @@
+## 2.9.0-beta1
+Add non-destructive photo and text styles, copy style, opacity, layer drag, undo gestures, brand samples, manual local versions, proportional page fit and multi-page PDF. Add frame bleed, debounced live offset, print checks, path playback, quick menu and recent tools. Preserve older single-page files and workspace IDs.
+
 ## 2.8.0-beta1
 Creative → Canva and Studio → Cameo. Trace in Cameo and Hybrid adds outline preview, pen selection, pinch navigation, enclosed detail preservation and independent cut layers. Separate contours now have individual bounds.
 

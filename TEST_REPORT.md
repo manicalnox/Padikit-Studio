@@ -1,3 +1,11 @@
+# V2.9 verification
+
+- 02ca65b · run 50876340217 passed the data and renderer tests. b0eea3f · run 50876616378 passed the integrated build and existing emulator checks.
+- 5ca28bc · run 50877200014 · build 157039104823 passed. Independent local release build and lint succeeded. Local and CI suites each passed 67 tests (37 core, 17 vector, 13 app), zero failures or skips. CI lint 0 errors, 10 warnings including one new Compose parameter naming warning. Tested page and style persistence, undo, fit, line intersection and effective image resolution.
+- Release archive checked for ZIP integrity, exact source revision, 16 KB native alignment, application ID com.padikit.studio, code 16, ARM64 and x86_64, no internet permission.
+- Android 35 emulator job 157041372054 passed. Checked existing editor, trace, points, detach and undo. Applied Vivid to a test image, checked persisted saturation, confirmed a 19 DPI warning, duplicated a page, saved a checkpoint, opened the second page proof and reopened the project on page 2.
+- Physical phone, S Pen, hard-copy PDF dimensions, transparency at bleed edges, large job performance and cutter alignment remain unverified.
+
 # V2.8 verification
 
 - Engine fec484c · run 50658847842 passed. Layout compilation failed on 3054b32. Fixed the height scope on 9e0739c · run 50659336226 passed build and tests. The swipe missed the rounded corner in the emulator test. Adjusted the test coordinates, selected style contrast and bottom gesture clearance in 2d3fbf7.
