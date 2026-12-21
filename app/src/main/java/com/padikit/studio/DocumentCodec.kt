@@ -23,6 +23,10 @@ internal object DocumentCodec {
                 .put("strokeMm",l.strokeMm).put("borderArgb",l.borderArgb)
                 .put("systemFont",l.systemFont).put("whiteThreshold",l.whiteThreshold)
                 .put("rotation",l.rotation).put("flipX",l.flipX).put("flipY",l.flipY).put("opacity",l.opacity).put("aspectLocked",l.aspectLocked)
+            if(l.look!=Look())with(l.look){
+                json.put("look",JSONArray().put(light).put(contrast).put(saturation).put(warmth)
+                    .put(frame).put(effect).put(tracking).put(bleed))
+            }
             l.groupId?.let{json.put("group",it)}
             if(l.vector.isNotEmpty())json.put("vector",JSONArray().apply{l.vector.forEach{put(points(it))}})
             l.cut?.let{c ->
@@ -38,14 +42,24 @@ internal object DocumentCodec {
             }
             layers.put(json)
         }
-        return JSONObject().put("registration",document.registration).put("schema",if(document.registration)5 else if(document.layers.any{it.cut?.open?.isNotEmpty()==true||it.cut?.recipe!=null||it.cut?.fillCount!=it.cut?.loops?.size})5 else if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
+        return JSONObject().put("registration",document.registration).put("schema",if(document.others.isNotEmpty()||document.layers.any{it.look!=Look()})6 else if(document.registration)5 else if(document.layers.any{it.cut?.open?.isNotEmpty()==true||it.cut?.recipe!=null||it.cut?.fillCount!=it.cut?.loops?.size})5 else if(document.layers.any{it.groupId!=null||it.vector.isNotEmpty()||it.cut?.handles?.isNotEmpty()==true||(it.cut?.offsetMm?:0.0)<0})4 else 3)
             .put("canvas",JSONObject().put("width",canvas.width).put("height",canvas.height)
                 .put("unit",canvas.unit.name).put("dpi",canvas.dpi))
-            .put("layers",layers).toString()
+            .put("layers",layers).apply{
+                if(document.others.isNotEmpty()){
+                    put("page",document.page)
+                    put("others",JSONArray().apply{document.others.forEach{put(JSONObject(encode(it)))}})
+                }
+            }.toString()
     }
     fun decode(raw:String):StudioDocument {
         val root=JSONObject(raw)
-        require(root.getInt("schema") in 1..5){"Unsupported project version"}
+        require(root.getInt("schema") in 1..6){"Unsupported project version"}
+        val others=root.optJSONArray("others")?.let{arr->List(arr.length()){i->
+            val sub=arr.getJSONObject(i)
+            require(!sub.has("others"))
+            decode(sub.toString())
+        }}?:emptyList()
         val c=root.getJSONObject("canvas")
         val canvas=CanvasSpec(c.getDouble("width"),c.getDouble("height"),
             UnitOfMeasure.valueOf(c.getString("unit")),c.getInt("dpi"))
@@ -78,8 +92,10 @@ internal object DocumentCodec {
                 systemFont=l.optString("systemFont","sans-serif"),whiteThreshold=l.optInt("whiteThreshold",0),
                 rotation=l.optDouble("rotation",0.0),flipX=l.optBoolean("flipX"),flipY=l.optBoolean("flipY"),
                 opacity=l.optDouble("opacity",1.0),aspectLocked=l.optBoolean("aspectLocked",true),
+                look=l.optJSONArray("look")?.let{v->Look(v.getInt(0),v.getInt(1),v.getInt(2),v.getInt(3),
+                    v.getString(4),v.getString(5),v.getInt(6),v.getInt(7))}?:Look(),
                 groupId=if(l.isNull("group"))null else l.getString("group"),
                 vector=l.optJSONArray("vector")?.let{arr->List(arr.length()){j->readPoints(arr.getJSONArray(j))}}?:emptyList())
-        },root.optBoolean("registration",false))
+        },root.optBoolean("registration",false),others,root.optInt("page",0))
     }
 }

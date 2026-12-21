@@ -34,6 +34,11 @@ internal class StudioRenderer(private val assets:AssetStore) {
         for(l in doc.layers.filter{it.visible}){
             canvas.save();applyLayerTransform(canvas,l)
             l.cut?.let{canvas.drawPath(outlines(it),Paint(Paint.ANTI_ALIAS_FLAG).apply{color=l.borderArgb.toInt()})}
+            if(l.look.bleed>0 && l.kind==ShapeKind.IMAGE){
+                val b=l.look.bleed/10f
+                canvas.translate(-b,-b)
+                canvas.scale(1+2*b/l.width.toFloat(),1+2*b/l.height.toFloat())
+            }
             drawArtwork(canvas,l,pxPerMm,preview)
             canvas.restore()
         }
@@ -145,7 +150,34 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 if(bitmap==null){
                     p.color=0xFFBBBBBB.toInt();canvas.drawRect(rect,p)
                 }else{
-                    try{p.alpha=(255*l.opacity).roundToInt();canvas.drawBitmap(bitmap,null,rect,p)}
+                    try{
+                        canvas.save()
+                        val look=l.look
+                        if(look.frame!="None"){
+                            val mask=Path().apply{
+                                when(look.frame){
+                                    "Oval"->addOval(rect,Path.Direction.CW)
+                                    "Round"->{val r=minOf(w,h)*.18f;addRoundRect(rect,r,r,Path.Direction.CW)}
+                                    else->{moveTo(w/2,0f);lineTo(w,h/2);lineTo(w/2,h);lineTo(0f,h/2);close()}
+                                }
+                            }
+                            canvas.clipPath(mask)
+                        }
+                        if(look!=Look()){
+                            val m=android.graphics.ColorMatrix()
+                            m.setSaturation(1f+look.saturation/100f)
+                            val gain=1f+look.contrast/100f
+                            val base=128f*(1f-gain)+look.light*1.5f
+                            val temp=look.warmth*.7f
+                            m.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                                gain,0f,0f,0f,base+temp, 0f,gain,0f,0f,base,
+                                0f,0f,gain,0f,base-temp, 0f,0f,0f,1f,0f)))
+                            p.colorFilter=android.graphics.ColorMatrixColorFilter(m)
+                        }
+                        p.alpha=(255*l.opacity).roundToInt()
+                        canvas.drawBitmap(bitmap,null,rect,p)
+                        canvas.restore()
+                    }
                     finally{if(!preview)bitmap.recycle()}
                 }
             }
@@ -153,14 +185,47 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 p.typeface=runCatching{assets.typeface(l.font,l.systemFont)}.getOrElse{
                     if(preview)android.graphics.Typeface.DEFAULT else throw it
                 }
+                p.letterSpacing=l.look.tracking/100f
                 p.textSize=10f
                 val lines=l.text.split('\n')
                 val maxWidth=lines.maxOfOrNull{p.measureText(it)}?.coerceAtLeast(0.001f) ?: 1f
                 val lineHeight=p.fontSpacing
                 p.textSize=10f*minOf(w/maxWidth,h/(lineHeight*lines.size)).coerceAtLeast(0.00001f)
                 canvas.save();canvas.clipRect(rect)
-                var y=-p.fontMetrics.ascent
-                lines.forEach{line->canvas.drawText(line,0f,y,p);y+=p.fontSpacing}
+                val effect=l.look.effect
+                if(effect!="None")p.textSize*=if(effect=="Curve").72f else .87f
+                val inset=if(effect=="None")0f else minOf(w,h)*.045f
+                var y=inset-p.fontMetrics.ascent
+                lines.forEach{line->
+                    when(effect){
+                        "Curve"->{
+                            val bend=p.fontSpacing*.25f
+                            val arc=Path().apply{moveTo(inset,y+bend);quadTo(w/2,y-bend,w-inset,y+bend)}
+                            canvas.drawTextOnPath(line,arc,0f,0f,p)
+                        }
+                        else->{
+                            if(effect!="None"){
+                                val edge=Paint(p).apply{
+                                    color=l.borderArgb.toInt()
+                                    alpha=(alpha*l.opacity).roundToInt()
+                                    strokeJoin=Paint.Join.ROUND
+                                }
+                                val r=p.textSize*.05f
+                                if(effect=="Shadow")canvas.drawText(line,inset+r,y+r,edge)
+                                else {
+                                    edge.style=Paint.Style.STROKE
+                                    if(effect=="Glow")edge.alpha=edge.alpha/5
+                                    for(i in (if(effect=="Glow")6 else 1) downTo 1){
+                                        edge.strokeWidth=r*i
+                                        canvas.drawText(line,inset,y,edge)
+                                    }
+                                }
+                            }
+                            canvas.drawText(line,inset,y,p)
+                        }
+                    }
+                    y+=p.fontSpacing
+                }
                 canvas.restore()
             }
             ShapeKind.STROKE->{
@@ -214,16 +279,18 @@ internal class StudioRenderer(private val assets:AssetStore) {
         }finally{bitmap.recycle()}
     }
     fun pdf(doc:StudioDocument,out:OutputStream){
-        val scale=72/25.4
-        val w=(doc.canvas.widthMm()*scale).roundToInt();val h=(doc.canvas.heightMm()*scale).roundToInt()
-        require(w in 1..14400 && h in 1..14400){"PDF page size is outside supported range"}
         val pdf=PdfDocument()
         try{
-            val page=pdf.startPage(PdfDocument.PageInfo.Builder(w,h,1).create())
-            try{
-                page.canvas.scale((w/doc.canvas.widthMm()).toFloat(),(h/doc.canvas.heightMm()).toFloat())
-                drawDocument(page.canvas,doc,doc.canvas.dpi/25.4,false,transparent=true)
-            }finally{pdf.finishPage(page)}
+            doc.pages().forEachIndexed{i,sheet->
+                val w=(sheet.canvas.widthMm()*72/25.4).roundToInt()
+                val h=(sheet.canvas.heightMm()*72/25.4).roundToInt()
+                require(w in 1..14400 && h in 1..14400){"Unsupported size on page ${i+1}"}
+                val page=pdf.startPage(PdfDocument.PageInfo.Builder(w,h,i+1).create())
+                try{
+                    page.canvas.scale((w/sheet.canvas.widthMm()).toFloat(),(h/sheet.canvas.heightMm()).toFloat())
+                    drawDocument(page.canvas,sheet,sheet.canvas.dpi/25.4,false,transparent=true)
+                }finally{pdf.finishPage(page)}
+            }
             pdf.writeTo(out)
         }finally{pdf.close()}
     }
@@ -243,7 +310,7 @@ internal class StudioRenderer(private val assets:AssetStore) {
                 zip.putNextEntry(ZipEntry(name));writer(zip);zip.closeEntry()
             }
             write("artwork.png"){png(doc,it,transparent)}
-            write("print.pdf"){pdf(doc,it)}
+            write("print.pdf"){pdf(doc.pages()[doc.page],it)}
             write("cut.svg"){it.write(CutExport.svg(doc).toByteArray())}
             write("cut.dxf"){it.write(CutExport.dxf(doc).toByteArray())}
         }

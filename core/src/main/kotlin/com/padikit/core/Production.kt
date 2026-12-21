@@ -8,7 +8,7 @@ data class Bounds(val left: Double,val top: Double,val right: Double,val bottom:
 }
 fun Layer.productionBounds(): Bounds {
     val points=cut?.flattened()?.flatten().orEmpty()
-    val extra=if(kind==ShapeKind.STROKE)strokeMm/2 else 0.0
+    val extra=(if(kind==ShapeKind.STROKE)strokeMm/2 else 0.0)+look.bleed/10.0
     val corners=listOf(DocPoint(-extra,-extra),DocPoint(width+extra,-extra),
         DocPoint(width+extra,height+extra),DocPoint(-extra,height+extra))
     val transformed=(points+corners).map{localToWorld(it)}

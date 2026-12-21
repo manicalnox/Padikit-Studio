@@ -134,7 +134,7 @@ internal class AssetStore(private val context:Context) {
         fonts.put(hash,face)
         return face
     }
-    fun references(doc:StudioDocument)=doc.layers.flatMap{listOfNotNull(it.asset,it.font)}.distinct()
+    fun references(doc:StudioDocument)=doc.pages().flatMap{it.layers}.flatMap{listOfNotNull(it.asset,it.font)}.distinct()
     fun writeProject(doc:StudioDocument,out:OutputStream){
         ZipOutputStream(out).use{zip->
             zip.putNextEntry(ZipEntry("project.json"));zip.write(DocumentCodec.encode(doc).toByteArray());zip.closeEntry()
@@ -163,7 +163,7 @@ internal class AssetStore(private val context:Context) {
         }
         val doc=DocumentCodec.decode(raw ?: throw IOException("Missing project manifest"))
         references(doc).forEach{require(file(it).isFile){"Missing project asset"}}
-        doc.layers.forEach{l->l.asset?.let{imageSize(it)};l.font?.let{hash->
+        doc.pages().flatMap{it.layers}.forEach{l->l.asset?.let{imageSize(it)};l.font?.let{hash->
             typeface(hash);if(!fontNames.contains(hash))fontNames.edit().putString(hash,"Project font "+hash.take(8)).apply()
         }}
         return doc

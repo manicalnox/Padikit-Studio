@@ -52,7 +52,8 @@ data class Layer(
     val opacity: Double = 1.0,
     val aspectLocked: Boolean = true,
     val groupId:String? = null,
-    val vector:List<List<DocPoint>> = emptyList()
+    val vector:List<List<DocPoint>> = emptyList(),
+    val look:Look = Look()
 ) {
     init {
         require(vector.all{it.size>=3})
@@ -89,7 +90,9 @@ data class Layer(
     }
 }
 
-data class StudioDocument(val canvas: CanvasSpec, val layers: List<Layer> = emptyList(), val registration:Boolean=false) {
+data class StudioDocument(val canvas: CanvasSpec, val layers: List<Layer> = emptyList(), val registration:Boolean=false,
+    val others:List<StudioDocument> = emptyList(),val page:Int=0) {
+    init {require(page in 0..others.size && others.all{it.others.isEmpty()})}
     init { require(layers.map { it.id }.distinct().size == layers.size) }
     /** Bottom-to-top stack, including locked layers so they remain selectable. */
     fun hit(x: Double, y: Double): Layer? =

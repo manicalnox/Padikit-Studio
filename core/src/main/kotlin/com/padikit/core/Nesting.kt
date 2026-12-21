@@ -33,6 +33,7 @@ object Nesting {
     private fun rect(b:Bounds)=factory.toGeometry(Envelope(b.left,b.right,b.top,b.bottom))
     // Reserve the full image/text frame where transparency cannot be inferred from the cut.
     private fun footprint(l:Layer,images:Map<String,List<List<DocPoint>>>):Geometry {
+        if(l.look.bleed>0)return rect(l.worldBounds())
         fun world(loops:List<List<DocPoint>>)=loops.map{ring->ring.map{l.localToWorld(it)}}
         if((l.kind==ShapeKind.IMAGE&&images[l.id].isNullOrEmpty())||l.kind in listOf(ShapeKind.TEXT,ShapeKind.STROKE)||l.cut?.open?.isNotEmpty()==true)
             return rect(l.worldBounds())
