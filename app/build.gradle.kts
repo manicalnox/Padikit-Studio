@@ -10,8 +10,8 @@ android {
         applicationId = "com.padikit.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.8.0-beta1"
+        versionCode = 16
+        versionName = "2.9.0-beta1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildFeatures { compose = true }

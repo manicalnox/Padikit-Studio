@@ -235,6 +235,12 @@ internal class StudioRenderer(private val assets:AssetStore) {
             }
         }
     }
+    fun quickOutline(l:Layer,offset:Double,threshold:Int,holes:Boolean):CutOutline{
+            val sample=if(l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE))
+                trace(l,0.0,threshold,true) else null
+            return l.offsetStack(sample?.loops?:VectorGeometry.source(l),listOf(offset),Corner.Round,3.0,holes)
+                .copy(sampleMm=sample?.sampleMm?:0.0)
+    }
     fun trace(l:Layer,offset:Double,threshold:Int=32,includeHoles:Boolean=false):CutOutline{
         require(offset.isFinite() && offset>=0 && offset<=50.0){"Offset must be between 0 and 50 mm"}
         require(threshold in 1..255)

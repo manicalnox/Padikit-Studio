@@ -64,10 +64,11 @@ private fun stroke(points:List<DocPoint>,smoothing:Double,straight:Boolean,snap:
 @Composable
 internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRenderer,draw:Boolean,penOnly:Boolean,
                      smoothing:Float,straight:Boolean,snap:Boolean,guides:Boolean,view:ProjectView,navigate:Boolean,
-                     modifier:Modifier=Modifier,snapDp:Float=0f,onView:(ProjectView)->Unit,onSelect:(String?)->Unit,onCommit:(StudioDocument)->Unit,onStroke:(Layer)->Unit){
+                     modifier:Modifier=Modifier,snapDp:Float=0f,onHistory:(Boolean)->Unit={},onView:(ProjectView)->Unit,onSelect:(String?)->Unit,onCommit:(StudioDocument)->Unit,onStroke:(Layer)->Unit){
     var preview by remember{mutableStateOf<StudioDocument?>(null)}
     var draftView by remember{mutableStateOf<ProjectView?>(null)}
     val ink=remember{mutableStateListOf<DocPoint>()}
+    val historyTap by rememberUpdatedState(onHistory)
     val smartTolerance by rememberUpdatedState(snapDp)
     var guidesAt by remember{mutableStateOf<GuideMove?>(null)}
     val current by rememberUpdatedState(doc)
@@ -106,6 +107,10 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
     }else Modifier.pointerInput(doc.canvas,navigate){
         awaitEachGesture{
             val down=awaitFirstDown(requireUnconsumed=false)
+            val originalFocus=focusedId
+            val origins=mutableMapOf(down.id to down.position)
+            var isTap=true
+            var fingers=1
             val start=current
             var vState=currentView
             val sw=size.width.toFloat().coerceAtLeast(1f);val sh=size.height.toFloat().coerceAtLeast(1f)
@@ -129,6 +134,12 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
             try{
                 do{
                     val event=awaitPointerEvent()
+                    fingers=maxOf(fingers,event.changes.count{it.pressed})
+                    for(point in event.changes){
+                        val origin=origins.getOrPut(point.id){point.position}
+                        if((point.position-origin).getDistance()>viewConfiguration.touchSlop ||
+                            point.uptimeMillis-down.uptimeMillis>230L)isTap=false
+                    }
                     val held=event.changes.count{it.pressed&&it.previousPressed}
                     val pan=event.calculatePan()
                     val zoom=if(held>1)event.calculateZoom() else 1f
@@ -169,8 +180,12 @@ internal fun Artboard(doc:StudioDocument,selected:String?,renderer:StudioRendere
                     }
                     event.changes.forEach{it.consume()}
                 }while(event.changes.any{it.pressed})
-                if(changed)commit(working)
-                if(viewChanged)changeView(vState)
+                if(isTap&&fingers in 2..3&&origins.size==fingers){
+                    select(originalFocus);historyTap(fingers==3)
+                }else{
+                    if(changed)commit(working)
+                    if(viewChanged)changeView(vState)
+                }
             }finally{preview=null;draftView=null;guidesAt=null}
         }
     }

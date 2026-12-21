@@ -160,6 +160,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     var quickHoles by remember{mutableStateOf(false)}
     val quickThreshold=32f
     var dialog by remember{mutableStateOf("")}
+    var copied by remember{mutableStateOf<Layer?>(null)}
+    var fitPage by remember{mutableStateOf(false)}
+    var checks by remember{mutableStateOf(emptyList<String>())}
+    var recent by remember{mutableStateOf(emptyList<FlowTool>())}
+    var previewOffset by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf("")}
     var transparent by rememberSaveable{mutableStateOf(true)}
@@ -320,6 +325,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         })
     }
     fun activate(next:FlowTool){
+        recent=(listOf(next)+recent.filterNot{it==next}).take(5)
         if(next==FlowTool.TRACE && layer!=null && !layer.locked && layer.kind!=ShapeKind.CUT_PATH){
             dialog="trace";return
         }
@@ -331,10 +337,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
     }
     fun runOffset(l:Layer,offset:Double,threshold:Int,holes:Boolean){
         task("Tracing sticker outline",{
-            val sample=if(l.kind in listOf(ShapeKind.IMAGE,ShapeKind.TEXT,ShapeKind.STROKE))
-                renderer.trace(l,0.0,threshold,true) else null
-            l.offsetStack(sample?.loops?:VectorGeometry.source(l),listOf(offset),Corner.Round,3.0,holes)
-                .copy(sampleMm=sample?.sampleMm?:0.0)
+            renderer.quickOutline(l,offset,threshold,holes)
         }){cut->
             val current=history.current.layers.find{it.id==l.id} ?: return@task
             commit(history.current.setLayer(current.copy(cut=cut)))
@@ -376,10 +379,21 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                             FlowIconButton(R.drawable.cf_rotate,"Transform layer",{dialog="geometry"},enabled=canEdit)
                         }
                         FlowActions{
+                            if(canTrace)FlowPill(if(isImage)"Photo" else if(isText)"Effects" else "Opacity"){dialog="look"}
                             if(FlowTool.TRACE !in mode.flowTools())FlowPill("Trace",enabled=canTrace){dialog="trace"}
-                            FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
+                            if(isImage)FlowPill("Detach",enabled=canEdit){dialog="detach"}
                             FlowPill("Edit points",enabled=canEdit&&layer.cut!=null){dialog="cutNodes"}
                             FlowPill("Position",enabled=canEdit){dialog="position"}
+                            if(canTrace){
+                                FlowPill("Copy style"){copied=layer;message="Style copied · select another ${layer.kind.name.lowercase()}"}
+                                copied?.takeIf{it.kind==layer.kind}?.let{style->
+                                    FlowPill("Paste style"){
+                                        val updated=layer.styled(style)
+                                        commit(doc.setLayer(updated))
+                                        message=if(layer.cut!=null&&updated.cut==null)"Style changed the shape · trace again" else "Style applied"
+                                    }
+                                }
+                            }
                             FlowPill("Order",enabled=canEdit){dialog="order"}
                             FlowPill("Offset",enabled=canTrace){tool=FlowTool.OFFSET;panelExpanded=true}
                             FlowPill("Properties"){dialog="properties"}
@@ -456,6 +470,10 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Detach",enabled=canEdit&&isImage){dialog="detach"}
                         FlowPill("Advanced",enabled=canTrace){dialog="offset"}
                     }
+                    if(canTrace&&layer!=null){
+                        FlowPill("Live offset",previewOffset){previewOffset=!previewOffset}
+                        if(previewOffset)LiveOffset(layer,renderer,amount,quickThreshold.roundToInt(),quickHoles)
+                    }
                     if(layer?.cut!=null&&layer.kind!=ShapeKind.CUT_PATH)FlowActions{
                         FlowPill("Edit points",enabled=canEdit){dialog="cutNodes"}
                         FlowPill("Border color",enabled=canEdit){dialog="border"}
@@ -467,10 +485,12 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Multi-select"){dialog="lab"}
                         FlowPill("Align & combine"){dialog="lab"}
                     }
+                    FlowEmpty("Hold ☰ and drag to reorder")
                     if(doc.layers.isEmpty())FlowEmpty("No layers yet. Import an image, add text or a shape.")
                     doc.layers.asReversed().take(100).forEach{l->
                         Surface(color=if(l.id==selected)c.primaryContainer else c.surfaceVariant,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,if(l.id==selected)c.primary else flowLine)){
                             Row(Modifier.fillMaxWidth().clickable{selected=l.id;draw=false;navigate=false;drawingCutId=null;save(doc)}.padding(start=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                StackHandle(l,doc,::commit)
                                 Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(Color(l.argb.toInt())))
                                 Spacer(Modifier.width(8.dp))
                                 Text(l.name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -500,6 +520,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                         FlowPill("Import"){imagePicker.launch(arrayOf("image/*"))}
                         FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
                         FlowPill("Transform",enabled=isImage&&canEdit){dialog="geometry"}
+                        FlowPill("Photo",enabled=isImage&&canEdit){dialog="look"}
                         FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
                     }
                     if(!isImage)FlowEmpty("Import a picture, or select an existing image.")
@@ -533,6 +554,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                 FlowTool.ENHANCE,FlowTool.ADJUST->{
                     if(!isImage)FlowEmpty("Select an image to use offline enhancement.")
                     FlowActions{
+                        FlowPill("Photo",enabled=isImage&&canEdit){dialog="look"}
                         FlowPill("Enhance",enabled=isImage&&canEdit){dialog="enhance"}
                         FlowPill("Remove BG",enabled=isImage&&canEdit){dialog="background"}
                         FlowPill("Resample PNG",enabled=isImage){dialog="upscale"}
@@ -553,6 +575,10 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     }
                 }
                 FlowTool.OUTPUT->{
+                    FlowActions{
+                        FlowPill("Print check"){dialog="check"}
+                        FlowPill("Simulate",enabled=doc.layers.any{it.visible&&it.cut!=null}){dialog="simulate"}
+                    }
                     FlowActions{listOf(Output.PNG,Output.PDF,Output.SVG,Output.DXF).forEach{f->FlowPill(f.ext.uppercase()){export(f)}}}
                     FlowActions{FlowPill("Print + cut ZIP"){export(Output.BUNDLE)};FlowPill("Editable project"){export(Output.PROJECT)};FlowPill("Options"){dialog="export"}}
                 }
@@ -562,12 +588,14 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             Column(mod.clipToBounds().background(flowCanvasColor)){
                 Row(Modifier.fillMaxWidth().padding(start=13.dp,end=6.dp,top=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Text(if(mode==Workspace.PRODUCTION)"Print sheet"else"Artboard 01",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+                    FlowIconButton(R.drawable.cf_more,"Project studio",{dialog="desk"})
                     FlowPill(if(navigate)"Pan on" else "Pan",navigate){navigate=!navigate;draw=false;drawingCutId=null}
                     if(layer!=null)FlowIconButton(R.drawable.cf_trash,"Delete selected layer",{val id=selected;selected=null;if(id!=null)commit(history.current.delete(id))},enabled=canEdit,tint=c.error)
                     FlowIconButton(R.drawable.cf_ruler,"Canvas dimensions",{dialog="size"},tint=c.onSurfaceVariant)
                 }
                 Artboard(doc,selected,renderer,draw,penOnly,smoothing,straight&&drawingCutId==null,snap45,guides,view,navigate,
                     modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),snapDp=snapDp,
+                    onHistory={redo->apply(if(redo)history.redo() else history.undo())},
                     onView={zoomJob?.cancel();view=it.copy(selected=selected);save(history.current)},
                     onSelect={if(selected!=it){selected=it;save(history.current)}},onCommit={commit(it)}){stroke->
                     val target=history.current.layers.find{it.id==drawingCutId && !it.locked}
@@ -645,6 +673,11 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
         }
         if(allTools)AlertDialog(onDismissRequest={allTools=false},title={Text("All tools")},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                FlowActions{
+                    FlowPill("Pages & kit"){allTools=false;dialog="desk"}
+                    FlowPill("Preview"){allTools=false;dialog="proof"}
+                    recent.forEach{t->FlowPill(t.label){allTools=false;activate(t)}}
+                }
                 FlowTool.entries.chunked(3).forEach{group->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                         group.forEach{t->FlowToolTile(t.iconId(),t.label,tool==t,{allTools=false;activate(t)},Modifier.weight(1f))}
@@ -657,14 +690,38 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
             }
         },confirmButton={TextButton(onClick={allTools=false}){Text("Done")}})
         val close={dialog=""}
+        fun selectPage(d:StudioDocument){
+            close();view=ProjectView();selected=null;drawingCutId=null;draw=false;navigate=false
+            tool=FlowTool.SELECT;apply(history.record(d))
+        }
         when(dialog){
+            "look","simulate","proof"->DesignProof(doc,renderer,layer.takeIf{dialog=="look"},dialog=="simulate",close){
+                commit(doc.setLayer(it));close()
+            }
+            "desk"->PageDesk(doc,project.id,layer,close,::selectPage,::selectPage,{addLayer(it);close()},{dialog=it})
+            "check"->LaunchedEffect(doc){
+                close()
+                task("Inspecting page",{doc.inspectPrint(assets::imageSize)}){checks=it;dialog="results"}
+            }
+            "results"->AlertDialog(onDismissRequest=close,title={Text("Page ${doc.page+1} · print check")},text={
+                Column(Modifier.verticalScroll(rememberScrollState())){
+                    if(checks.isEmpty())Text("No warnings for page bounds, DPI or crossing cuts.")
+                    checks.forEach{FlowEmpty(it)}
+                    FlowEmpty("Target 300 DPI · check a paper proof before cutting.")
+                }
+            },confirmButton={TextButton(onClick=close){Text("Done")}})
             "size"->AlertDialog(onDismissRequest=close,title={Text("Canvas size")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(fitPage,{fitPage=it});Text("Scale artwork to fit")
+                    }
                     CanvasSettings(doc.canvas,customPresets,{name,spec->
                         presetPrefs.edit().putString(name,DocumentCodec.encode(StudioDocument(spec))).apply()
                         customPresets=(customPresets.filterNot{it.name==name}+Preset(name,"Custom",spec)).sortedBy{it.name.lowercase()}
                     },{name->presetPrefs.edit().remove(name).apply();customPresets=customPresets.filterNot{it.name==name}}){
-                        view=ProjectView();commit(doc.copy(canvas=it));close()
+                        runCatching{if(fitPage)doc.fitTo(it) else doc.copy(canvas=it)}
+                            .onSuccess{next->view=ProjectView();commit(next);close()}
+                            .onFailure{e->message=e.message?:"Cannot resize";close()}
                     }
                 }
             },confirmButton={TextButton(onClick=close){Text("Close")}})
@@ -825,7 +882,7 @@ private fun StudioHome(project:LocalProject,initialDark:Boolean,assets:AssetStor
                     val grid=SheetLayout.arrange(l,sheet,margin,gap,qty){UUID.randomUUID().toString()}
                     if(doc.registration)Nesting.arrange(grid.copy(registration=true),margin,gap,false,renderer.imageBands(grid)) else grid
                 }
-                    .onSuccess{selected=null;commit(it);close()}.onFailure{message=it.message ?: "Layout failed";close()}
+                    .onSuccess{selected=null;commit(it.copy(others=doc.others,page=doc.page));close()}.onFailure{message=it.message ?: "Layout failed";close()}
             }}
             "project"->AlertDialog(onDismissRequest=close,title={Text("Project files")},text={
                 Column{
